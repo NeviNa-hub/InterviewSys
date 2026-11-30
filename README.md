@@ -36,7 +36,7 @@ Vue 3、JavaScript、Vite、Vue Router、Pinia、Axios、ECharts。普通接口�
 
 ```dotenv
 VITE_USE_MOCK=false
-INTERVIEW_API_TARGET=http://172.22.121.135:8081
+INTERVIEW_API_TARGET=http://<服务器IP>:<端口>
 ```
 
 将示例域名换成实际网关，地址末尾不加 `/api`。Vite 会将浏览器发出的 `/api/...` 请求原样转发。也可在 `.env.server.local` 单独配置同一网关，并使用 `npm run dev:server` 启动。
