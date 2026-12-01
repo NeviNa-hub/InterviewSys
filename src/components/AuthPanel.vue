@@ -99,7 +99,9 @@
               <path d="m4.5 7 7.5 5.5L19.5 7" />
             </svg>
             <input
-              :value="authMode === 'login' ? loginForm.email : registerForm.email"
+              :value="
+                authMode === 'login' ? loginForm.email : registerForm.email
+              "
               placeholder="请输入邮箱"
               @input="handleEmailInput"
             />
@@ -123,11 +125,17 @@
               <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
             </svg>
             <input
-              :value="authMode === 'login' ? loginForm.password : registerForm.password"
+              :value="
+                authMode === 'login'
+                  ? loginForm.password
+                  : registerForm.password
+              "
               type="password"
               placeholder="请输入密码"
               @input="handlePasswordInput"
-              @keyup.enter="authMode === 'login' ? emit('login') : emit('register')"
+              @keyup.enter="
+                authMode === 'login' ? emit('login') : emit('register')
+              "
             />
           </span>
         </label>
@@ -152,8 +160,8 @@
                 ? "登录中..."
                 : "登录系统"
               : loadingAction === "register"
-              ? "注册中..."
-              : "注册并进入"
+                ? "注册中..."
+                : "注册并进入"
           }}
         </button>
 
@@ -264,8 +272,6 @@ function handlePasswordInput(event) {
 <style scoped>
 .auth-page {
   display: flex;
-  justify-content: center;
-  gap: clamp(2.5rem, 6vw, 6rem);
   min-height: 100vh;
   background: #fff;
   color: #1c2b3a;
@@ -273,11 +279,12 @@ function handlePasswordInput(event) {
 
 /* ---------- 左侧品牌区 ---------- */
 .auth-hero {
-  flex: none;
-  width: min(480px, 100%);
+  flex: 0 0 55%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 2.2rem 0;
+  padding: 2.5rem clamp(2rem, 4.5vw, 5rem);
+  border-right: 1px solid #edf1f5;
 }
 
 .auth-brand {
@@ -329,11 +336,11 @@ function handlePasswordInput(event) {
 
 /* ---------- 右侧表单区 ---------- */
 .auth-main {
-  flex: none;
-  width: min(440px, 100%);
+  flex: 1;
+  min-width: 0;
   display: grid;
   place-items: center;
-  padding: 2rem 0;
+  padding: 2rem clamp(2rem, 5vw, 5rem);
 }
 
 .auth-card {
@@ -408,7 +415,9 @@ function handlePasswordInput(event) {
   border: 1px solid #e3e9ef;
   border-radius: 10px;
   background: #fff;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease;
 }
 
 .auth-field-control:focus-within {
@@ -472,7 +481,10 @@ function handlePasswordInput(event) {
   font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background 120ms ease, transform 120ms ease, opacity 120ms ease;
+  transition:
+    background 120ms ease,
+    transform 120ms ease,
+    opacity 120ms ease;
 }
 
 .auth-submit:hover:not(:disabled) {
@@ -531,6 +543,12 @@ function handlePasswordInput(event) {
   .auth-hero {
     width: 100%;
     padding: 1.6rem 0;
+    border-right: 0;
+  }
+
+  .auth-main {
+    width: 100%;
+    padding: 1rem 0 2rem;
   }
 
   .auth-hero-copy {

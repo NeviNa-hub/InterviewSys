@@ -97,11 +97,11 @@
             <input v-model="digitalEnabled" type="checkbox" />
             <span>数字面试官</span>
           </label>
-          <button class="text-button" @click="showSetupPanel = true">重新配置</button>
+          <button class="text-button" :disabled="Boolean(loadingAction) || isTyping" @click="showSetupPanel = true">重新配置</button>
           <button
             v-if="candidate && !candidate.interview_finished"
             class="ghost-button interview-end-button"
-            :disabled="loadingAction === 'interview-end'"
+            :disabled="Boolean(loadingAction) || isTyping"
             @click="emit('end-interview')"
           >
             {{ loadingAction === "interview-end" ? "结束中..." : "结束本次面试" }}
@@ -152,7 +152,7 @@
             <div class="score-card">本次模拟面试得分：{{ candidate.interview_score }} / 100</div>
             <div class="report-action-row">
               <div class="report-action-left">
-                <button class="primary-button report-button" :disabled="loadingAction === 'report'" @click="emit('generate-report')">
+                <button class="primary-button report-button" :disabled="Boolean(loadingAction) || isTyping" @click="emit('generate-report')">
                   {{ loadingAction === "report" ? "生成中..." : "生成面试报告" }}
                 </button>
                 <button
@@ -184,14 +184,14 @@
             <input
               :value="inputValue"
               class="chat-input"
-              :disabled="!candidate || !candidate.interview_started || isTyping"
+              :disabled="!candidate || !candidate.interview_started || isTyping || Boolean(loadingAction)"
               placeholder="请输入你的回答"
               @input="emit('update:inputValue', $event.target.value)"
             />
             <button
               :class="['send-button', isTyping ? 'stop-mode' : '']"
               type="submit"
-              :disabled="!candidate || !candidate.interview_started"
+              :disabled="!candidate || !candidate.interview_started || (!isTyping && (Boolean(loadingAction) || !inputValue.trim()))"
             >
               {{ isTyping ? "停止" : "发送" }}
             </button>

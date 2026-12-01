@@ -1,40 +1,79 @@
 <template>
   <div ref="historyShellRef" class="chat-history-shell" @scroll="handleScroll">
     <div class="chat-history">
-      <button v-if="hasMoreMessages" class="text-button load-more-button" @click="showMoreMessages">加载更早消息</button>
+      <button
+        v-if="hasMoreMessages"
+        class="text-button load-more-button"
+        @click="showMoreMessages"
+      >
+        加载更早消息
+      </button>
 
-      <!--
-        v-for 渲染聊天列表时必须提供 key。
-        key 的作用是帮助 Vue 在 diff 时识别每条消息，避免 DOM 复用错乱。
-        这里没有稳定 message.id，所以用“全局下标 + role + 内容片段”做近似 key。
-      -->
       <div
         v-for="(message, index) in visibleMessages"
-        :key="`${startIndex + index}-${message.role}-${String(message.content || '').slice(0, 12)}`"
+        :key="`${startIndex + index}-${message.role}`"
         :class="['chat-row', message.role === 'user' ? 'user' : 'assistant']"
       >
         <div class="avatar">{{ message.role === "user" ? "🧑" : "🤖" }}</div>
         <div class="bubble">
           <div class="bubble-content">{{ message.content }}</div>
-          <div v-if="message.status === 'interrupted'" class="bubble-status interrupted">已中断，可继续生成或重试</div>
-          <div v-else-if="message.status === 'generating'" class="bubble-status">生成中...</div>
           <div
-            v-if="message.role === 'assistant' && startIndex + index === messages.length - 1 && (canResume || canRetry)"
+            v-if="message.status === 'interrupted'"
+            class="bubble-status interrupted"
+          >
+            已中断，可继续生成或重试
+          </div>
+          <div
+            v-else-if="message.status === 'generating'"
+            class="bubble-status"
+          >
+            生成中...
+          </div>
+          <div
+            v-if="
+              message.role === 'assistant' &&
+              startIndex + index === messages.length - 1 &&
+              (canResume || canRetry)
+            "
             class="bubble-action-row"
           >
-            <button v-if="canResume" class="bubble-action-icon" title="继续生成" @click="emit('resume-last')">↻</button>
-            <button v-if="canRetry" class="bubble-action-icon" title="重试本轮回答" @click="emit('retry-last')">⟳</button>
+            <button
+              v-if="canResume"
+              class="bubble-action-icon"
+              title="继续生成"
+              aria-label="继续生成"
+              @click="emit('resume-last')"
+            >
+              <VideoPlay />
+            </button>
+            <button
+              v-if="canRetry"
+              class="bubble-action-icon"
+              title="重试本轮回答"
+              aria-label="重试本轮回答"
+              @click="emit('retry-last')"
+            >
+              <RefreshRight />
+            </button>
           </div>
         </div>
       </div>
 
-      <div ref="bottomAnchorRef" class="history-bottom-anchor"></div>
+      <div class="history-bottom-anchor"></div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
+import { RefreshRight, VideoPlay } from "@element-plus/icons-vue";
 import { debounce, throttle } from "../utils/timing.js";
 
 const props = defineProps({
@@ -68,18 +107,24 @@ const LOAD_MORE_STEP = 60;
 const AUTO_SCROLL_THRESHOLD = 120;
 
 const historyShellRef = ref(null);
-const bottomAnchorRef = ref(null);
 const visibleCount = ref(INITIAL_VISIBLE_COUNT);
 const shouldStickToBottom = ref(true);
 
-const visibleMessages = computed(() => props.messages.slice(-visibleCount.value));
-const hasMoreMessages = computed(() => props.messages.length > visibleCount.value);
-const startIndex = computed(() => Math.max(0, props.messages.length - visibleCount.value));
+const visibleMessages = computed(() =>
+  props.messages.slice(-visibleCount.value),
+);
+const hasMoreMessages = computed(
+  () => props.messages.length > visibleCount.value,
+);
+const startIndex = computed(() =>
+  Math.max(0, props.messages.length - visibleCount.value),
+);
 
 function updateStickState() {
   const shell = historyShellRef.value;
   if (!shell) return;
-  const distanceToBottom = shell.scrollHeight - shell.scrollTop - shell.clientHeight;
+  const distanceToBottom =
+    shell.scrollHeight - shell.scrollTop - shell.clientHeight;
   shouldStickToBottom.value = distanceToBottom <= AUTO_SCROLL_THRESHOLD;
 }
 
@@ -97,14 +142,19 @@ function handleScroll() {
   throttledScroll();
 }
 
-function showMoreMessages() {
+async function showMoreMessages() {
+  const shell = historyShellRef.value;
+  const previousHeight = shell?.scrollHeight || 0;
   visibleCount.value += LOAD_MORE_STEP;
+  await nextTick();
+  if (shell) shell.scrollTop += shell.scrollHeight - previousHeight;
 }
 
 function scrollToBottom(behavior = "smooth") {
   // nextTick：等 DOM 更新完再滚动，否则锚点可能还没渲染出来。
   nextTick(() => {
-    bottomAnchorRef.value?.scrollIntoView({ behavior, block: "end" });
+    const shell = historyShellRef.value;
+    if (shell) shell.scrollTo({ top: shell.scrollHeight, behavior });
   });
 }
 
@@ -123,6 +173,9 @@ watch(
   () => {
     if (props.messages.length <= INITIAL_VISIBLE_COUNT) {
       visibleCount.value = INITIAL_VISIBLE_COUNT;
+    }
+    if (shouldStickToBottom.value) {
+      scrollToBottom("auto");
     }
   },
   { deep: true },

@@ -1,5 +1,7 @@
 <template>
-  <aside v-if="isDemo" class="demo-notice">演示模式 · 使用模拟数据，服务重启后清空。请勿输入真实密码或上传个人简历。</aside>
+  <aside v-if="isDemo" class="demo-notice">
+    演示模式 · 使用模拟数据，服务重启后清空。请勿输入真实密码或上传个人简历。
+  </aside>
   <!-- 首屏初始化中：这里通常在请求 /api/bootstrap，拿登录态、天气、工作区、角色配置等基础数据。 -->
   <div v-if="bootstrapping" class="app-loading-shell">
     <div class="app-loading-copy">正在加载智能面试辅导系统...</div>
@@ -22,7 +24,11 @@
   />
 
   <div v-else :class="['app-theme-shell', `theme-${themeMode}`]">
-    <OnboardingModal v-if="showOnboarding" @skip="handleSkipOnboarding" @choose="handleGuideChoose" />
+    <OnboardingModal
+      v-if="showOnboarding"
+      @skip="handleSkipOnboarding"
+      @choose="handleGuideChoose"
+    />
 
     <!-- 首页落地页：给用户一个明确入口，避免一打开就进入空聊天框。 -->
     <LandingView
@@ -45,7 +51,11 @@
       @roles-updated="handleRolesUpdated"
     />
 
-    <div v-else class="app-shell" :style="{ '--sidebar-width': `${sidebarWidth}px` }">
+    <div
+      v-else
+      class="app-shell"
+      :style="{ '--sidebar-width': `${sidebarWidth}px` }"
+    >
       <!-- 左侧侧边栏：承载用户信息、知识库导入、项目/会话、模式切换、LangSmith 开关。 -->
       <AppSidebar
         :auth="auth"
@@ -53,6 +63,7 @@
         :langsmith="langsmith"
         :langsmith-status="langsmithStatus"
         :loading-action="loadingAction"
+        :is-typing="isTyping"
         :mode="mode"
         :history-count="historyRecords.length"
         :theme-mode="themeMode"
@@ -77,17 +88,26 @@
       />
 
       <!-- 拖拽条：pointerdown 后监听 pointermove，实现侧边栏弹性宽度。 -->
-      <div class="sidebar-resizer" title="拖动调整侧边栏宽度" @pointerdown="startSidebarResize"></div>
+      <div
+        class="sidebar-resizer"
+        title="拖动调整侧边栏宽度"
+        @pointerdown="startSidebarResize"
+      />
 
       <main class="main-panel">
         <!-- 顶部标题区：当前模式标题 + 天气信息 + 生成状态提示。 -->
-        <ModeHeader :meta="activeModeMeta" :weather="weather" :progress-message="mode === QA_MODE ? '' : progressMessage" />
+        <ModeHeader
+          :meta="activeModeMeta"
+          :weather="weather"
+          :progress-message="mode === QA_MODE ? '' : progressMessage"
+        />
 
         <div v-if="errorMessage" class="error-banner">{{ errorMessage }}</div>
 
         <!-- 问答模式：技术问答、知识库检索、流式回复都从这里进入。 -->
         <QaView
           v-if="mode === QA_MODE"
+          :key="workspace.active_conversation_id"
           :history="candidate?.qa_history || []"
           :meta="meta.qa"
           :show-welcome="(candidate?.qa_history || []).length === 0"
@@ -109,6 +129,7 @@
         <!-- 模拟面试模式：岗位选择、简历上传、数字面试官、面试聊天和报告生成。 -->
         <InterviewView
           v-else-if="mode === INTERVIEW_MODE"
+          :key="workspace.active_conversation_id"
           :candidate="candidate"
           :role-options="meta.role_options"
           :selected-role="selectedRole"
@@ -116,7 +137,10 @@
           :resume-file="resumeFile"
           :history="candidate?.interview_history || []"
           :meta="meta.interview"
-          :show-welcome="(candidate?.interview_history || []).length === 0 && !candidate?.interview_started"
+          :show-welcome="
+            (candidate?.interview_history || []).length === 0 &&
+            !candidate?.interview_started
+          "
           :input-value="interviewInput"
           :is-typing="isTyping"
           :loading-action="loadingAction"
@@ -145,9 +169,10 @@
           :records="historyRecords"
           :selected-record="selectedHistoryRecord"
           :loading-action="loadingAction"
+          :is-typing="isTyping"
           @refresh-history="loadHistoryRecords"
           @open-record="handleOpenHistoryRecord"
-          @restore-record="restoreHistoryRecord"
+          @restore-record="handleRestoreHistoryRecord"
         />
       </main>
     </div>
@@ -171,11 +196,19 @@ import { useInterviewApp } from "./composables/useInterviewApp.js";
 // 2. 把状态和动作分发给下层页面
 // 3. 同步路由和工作台模式
 const AuthView = defineAsyncComponent(() => import("./views/AuthView.vue"));
-const HistoryView = defineAsyncComponent(() => import("./views/HistoryView.vue"));
-const InterviewView = defineAsyncComponent(() => import("./views/InterviewView.vue"));
-const LandingView = defineAsyncComponent(() => import("./views/LandingView.vue"));
+const HistoryView = defineAsyncComponent(
+  () => import("./views/HistoryView.vue"),
+);
+const InterviewView = defineAsyncComponent(
+  () => import("./views/InterviewView.vue"),
+);
+const LandingView = defineAsyncComponent(
+  () => import("./views/LandingView.vue"),
+);
 const QaView = defineAsyncComponent(() => import("./views/QaView.vue"));
-const PlatformView = defineAsyncComponent(() => import("./views/PlatformView.vue"));
+const PlatformView = defineAsyncComponent(
+  () => import("./views/PlatformView.vue"),
+);
 
 const app = useInterviewApp();
 const router = useRouter();
@@ -218,13 +251,21 @@ const {
 const isLandingRoute = computed(() => route.name === "landing");
 const isPlatformRoute = computed(() => route.name === "platform");
 const showOnboarding = computed(
-  () => app.auth.value?.authenticated && !app.workspace.value?.onboarding_completed && route.name === "landing",
+  () =>
+    app.auth.value?.authenticated &&
+    !app.workspace.value?.onboarding_completed &&
+    route.name === "landing",
 );
 const conversationCount = computed(() =>
-  (app.workspace.value?.projects || []).reduce((total, project) => total + (project.conversations?.length || 0), 0),
+  (app.workspace.value?.projects || []).reduce(
+    (total, project) => total + (project.conversations?.length || 0),
+    0,
+  ),
 );
 const sidebarWidth = ref(
-  typeof window !== "undefined" ? Number(window.localStorage.getItem("interview-sidebar-width")) || 268 : 268,
+  typeof window !== "undefined"
+    ? Number(window.localStorage.getItem("interview-sidebar-width")) || 268
+    : 268,
 );
 
 // 侧边栏宽度限制：最大不超过屏幕 25%，避免把右侧聊天区挤没。
@@ -252,7 +293,10 @@ function startSidebarResize(event) {
   };
   const onUp = () => {
     if (typeof window !== "undefined") {
-      window.localStorage.setItem("interview-sidebar-width", String(sidebarWidth.value));
+      window.localStorage.setItem(
+        "interview-sidebar-width",
+        String(sidebarWidth.value),
+      );
     }
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
@@ -264,20 +308,27 @@ function startSidebarResize(event) {
 // URL 里有 /workspace/qa、/workspace/interview、/workspace/history 时，同步到 Pinia 里的 mode。
 function syncModeFromRoute() {
   const nextMode = route.params.mode;
-  if (typeof nextMode === "string" && [QA_MODE, INTERVIEW_MODE, HISTORY_MODE].includes(nextMode)) {
+  if (
+    typeof nextMode === "string" &&
+    [QA_MODE, INTERVIEW_MODE, HISTORY_MODE].includes(nextMode)
+  ) {
     app.setMode(nextMode);
   }
 }
 
 // 切换模式时不仅要改路由，也要把当前会话 preferred_mode 同步给后端，方便下次恢复。
 async function openMode(targetMode) {
+  if (isTyping.value || loadingAction.value) return;
   if (targetMode === INTERVIEW_MODE) {
     await refreshRoleOptions({ silent: true });
   }
   await router.push(`/workspace/${targetMode}`);
   app.setMode(targetMode);
-  if (app.workspace.value?.active_conversation_id) {
-    app.updateConversationMode(app.workspace.value.active_conversation_id, targetMode);
+  if (!isTyping.value && app.workspace.value?.active_conversation_id) {
+    app.updateConversationMode(
+      app.workspace.value.active_conversation_id,
+      targetMode,
+    );
   }
   if (targetMode === HISTORY_MODE) {
     app.loadHistoryRecords();
@@ -289,7 +340,9 @@ async function goLanding() {
 }
 
 // 后台分两种入口：admin 看平台治理，interviewer 看企业面试业务。
-async function openPlatform(consoleType = auth.value?.user?.role === "admin" ? "admin" : "interviewer") {
+async function openPlatform(
+  consoleType = auth.value?.user?.role === "admin" ? "admin" : "interviewer",
+) {
   const defaultSection = consoleType === "admin" ? "overview" : "workspace";
   await router.push(`/platform/${consoleType}/${defaultSection}`);
 }
@@ -309,10 +362,15 @@ async function handleGuideChoose(targetMode) {
   await openMode(targetMode);
 }
 
-async function handleCreateProject(name) {
-  await app.createProject(name);
-  if (route.name === "landing") {
-    await openMode(QA_MODE);
+async function handleCreateProject(name, done) {
+  try {
+    await app.createProject(name);
+    done(true);
+    if (route.name === "landing") {
+      await openMode(QA_MODE);
+    }
+  } catch {
+    done(false);
   }
 }
 
@@ -321,8 +379,13 @@ async function handleActivateProject(projectId) {
   await router.push(`/workspace/${app.mode.value}`);
 }
 
-async function handleRenameProject(projectId, name) {
-  await app.renameProject(projectId, name);
+async function handleRenameProject(projectId, name, done) {
+  try {
+    await app.renameProject(projectId, name);
+    done(true);
+  } catch {
+    done(false);
+  }
 }
 
 async function handleTogglePinProject(projectId) {
@@ -330,17 +393,23 @@ async function handleTogglePinProject(projectId) {
 }
 
 async function handleDeleteProject(projectId) {
-  if (!window.confirm("确认删除这个项目吗？项目下的会话状态会一起移除。")) return;
+  if (!window.confirm("确认删除这个项目吗？项目下的会话状态会一起移除。"))
+    return;
   await app.deleteProject(projectId);
   if (route.name !== "landing") {
     await router.push(`/workspace/${app.mode.value}`);
   }
 }
 
-async function handleCreateConversation(projectId, name) {
-  await app.createConversation(projectId, name);
-  if (!route.params.mode) {
-    await openMode(QA_MODE);
+async function handleCreateConversation(projectId, name, done) {
+  try {
+    await app.createConversation(projectId, name);
+    done(true);
+    if (!route.params.mode) {
+      await openMode(QA_MODE);
+    }
+  } catch {
+    done(false);
   }
 }
 
@@ -350,8 +419,13 @@ async function handleActivateConversation(conversationId) {
   await openMode(preferredMode);
 }
 
-async function handleRenameConversation(conversationId, name) {
-  await app.renameConversation(conversationId, name);
+async function handleRenameConversation(conversationId, name, done) {
+  try {
+    await app.renameConversation(conversationId, name);
+    done(true);
+  } catch {
+    done(false);
+  }
 }
 
 async function handleTogglePinConversation(conversationId) {
@@ -359,7 +433,10 @@ async function handleTogglePinConversation(conversationId) {
 }
 
 async function handleDeleteConversation(conversationId) {
-  if (!window.confirm("确认删除这个会话吗？该会话下的问答和面试状态会一并移除。")) return;
+  if (
+    !window.confirm("确认删除这个会话吗？该会话下的问答和面试状态会一并移除。")
+  )
+    return;
   await app.deleteConversation(conversationId);
   if (route.name !== "landing") {
     await router.push(`/workspace/${app.mode.value}`);
@@ -367,8 +444,15 @@ async function handleDeleteConversation(conversationId) {
 }
 
 async function handleOpenHistoryRecord(recordId) {
-  await openMode(HISTORY_MODE);
+  if (mode.value !== HISTORY_MODE) await openMode(HISTORY_MODE);
   await app.openHistoryRecord(recordId);
+}
+
+// 恢复成功后同步地址，刷新页面时仍停留在面试模式。
+async function handleRestoreHistoryRecord(recordId) {
+  if (await app.restoreHistoryRecord(recordId)) {
+    await router.push(`/workspace/${INTERVIEW_MODE}`);
+  }
 }
 
 // 首页快捷提问：先把问题写入输入框，再跳转到问答模式。
@@ -394,12 +478,19 @@ watch(
   () => route.fullPath,
   () => {
     // 路由守卫的轻量实现：没有后台角色的用户不能进入 /platform。
-    if (route.name === "platform" && !["interviewer", "admin"].includes(app.auth.value?.user?.role)) {
+    if (
+      route.name === "platform" &&
+      !["interviewer", "admin"].includes(app.auth.value?.user?.role)
+    ) {
       router.replace("/");
       return;
     }
     // 面试官不能进入管理员后台，只能回到 interviewer 工作台。
-    if (route.name === "platform" && route.params.console === "admin" && app.auth.value?.user?.role !== "admin") {
+    if (
+      route.name === "platform" &&
+      route.params.console === "admin" &&
+      app.auth.value?.user?.role !== "admin"
+    ) {
       router.replace("/platform/interviewer/workspace");
       return;
     }
@@ -436,8 +527,6 @@ const {
   resumeInterviewReply,
   retryInterviewReply,
   loadHistoryRecords,
-  restoreHistoryRecord,
   setQaInput,
 } = app;
 </script>
-

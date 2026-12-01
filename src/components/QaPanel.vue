@@ -22,7 +22,13 @@
     <!-- 输入区固定在底部，避免聊天内容很多时按钮被挤走。 -->
     <footer class="chat-input-shell">
       <div class="toolbar-row qa-input-toolbar">
-        <button class="ghost-button compact-button" :disabled="loadingAction === 'qa-clear'" @click="emit('clear-history')">
+        <button
+          class="ghost-button compact-button"
+          :disabled="
+            isTyping || !history.length || loadingAction === 'qa-clear'
+          "
+          @click="emit('clear-history')"
+        >
           {{ loadingAction === "qa-clear" ? "清空中..." : "清空问答历史" }}
         </button>
         <div v-if="isTyping" class="qa-inline-status">
@@ -31,7 +37,10 @@
         </div>
       </div>
       <!-- 生成中时不额外占一行，而是把原来的发送按钮切换成“停止”。 -->
-      <form class="chat-form" @submit.prevent="isTyping ? emit('stop') : emit('send')">
+      <form
+        class="chat-form"
+        @submit.prevent="isTyping ? emit('stop') : emit('send')"
+      >
         <!--
           :value + @input 是“单向传值 + 事件回传”的写法。
           这里不用 v-model，是因为 inputValue 来自父组件/Pinia，子组件只负责通知父组件更新。
@@ -39,11 +48,17 @@
         <input
           :value="inputValue"
           class="chat-input"
-          :disabled="isTyping"
+          :disabled="isTyping || loadingAction === 'qa-clear'"
           placeholder="请输入你想咨询的问题"
           @input="emit('update:inputValue', $event.target.value)"
         />
-        <button :class="['send-button', isTyping ? 'stop-mode' : '']" type="submit">
+        <button
+          :class="['send-button', isTyping ? 'stop-mode' : '']"
+          :disabled="
+            !isTyping && (loadingAction === 'qa-clear' || !inputValue.trim())
+          "
+          type="submit"
+        >
           {{ isTyping ? "停止" : "发送" }}
         </button>
       </form>
@@ -96,5 +111,12 @@ defineProps({
 
 // 这个组件本身不直接请求后端。
 // 它更像纯视图层，所有接口请求和状态更新都在 composable 里统一处理。
-const emit = defineEmits(["clear-history", "send", "update:inputValue", "stop", "resume-last", "retry-last"]);
+const emit = defineEmits([
+  "clear-history",
+  "send",
+  "update:inputValue",
+  "stop",
+  "resume-last",
+  "retry-last",
+]);
 </script>

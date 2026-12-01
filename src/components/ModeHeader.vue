@@ -6,19 +6,23 @@
              这样问答模式、面试模式、历史模式可以共享同一个顶部头部组件。 -->
         <h1>{{ meta.title || "智能面试辅导系统" }}</h1>
         <p>{{ meta.caption || "" }}</p>
-        <div v-if="progressMessage" class="progress-banner">{{ progressMessage }}</div>
+        <div v-if="progressMessage" class="progress-banner">
+          {{ progressMessage }}
+        </div>
       </div>
       <div class="weather-cloud">
         <!-- 天气信息通常在 bootstrap 阶段由后端一起返回。 -->
         <p class="weather-city">📍 当前城市：{{ weather.city }}</p>
-        <p class="weather-text">{{ weather.text }}</p>
+        <p class="weather-text">{{ weatherText }}</p>
       </div>
     </div>
   </header>
 </template>
 
 <script setup>
-defineProps({
+import { computed } from "vue";
+
+const props = defineProps({
   // 顶部头部主要展示三类信息：
   // 1. 当前模式标题
   // 2. 当前模式说明
@@ -40,5 +44,10 @@ defineProps({
     type: String,
     default: "",
   },
+});
+
+const weatherText = computed(() => {
+  const text = props.weather.text || "";
+  return /失败|未配置|error|invalid/i.test(text) ? "天气暂不可用" : text;
 });
 </script>

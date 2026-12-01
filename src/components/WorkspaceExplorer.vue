@@ -6,37 +6,14 @@
            v-model 做双向绑定，.trim 会自动去掉首尾空格。 -->
       <input v-model.trim="projectName" class="text-input" placeholder="请输入项目名称" />
       <div class="workspace-inline-actions">
-        <button class="primary-button compact-button" type="submit">创建项目</button>
+        <button class="ghost-button compact-button" type="button" @click="showProjectForm = false; projectName = ''">取消</button>
+        <button class="primary-button compact-button" type="submit" :disabled="!projectName">创建项目</button>
       </div>
     </form>
 
-    <!-- 如果没有用户创建的项目，只展示默认会话，降低首次使用成本。 -->
-    <div v-if="!visibleProjects.length" class="workspace-tree">
-      <form
-        v-if="showDefaultConversationForm && defaultProject"
-        class="workspace-inline-form compact"
-        @submit.prevent="submitConversation(defaultProject.id)"
-      >
-        <input v-model.trim="conversationName" class="text-input" placeholder="请输入会话名称" />
-        <div class="workspace-inline-actions">
-          <button class="primary-button compact-button" type="submit">创建会话</button>
-        </div>
-      </form>
-      <div v-if="defaultConversation" class="conversation-item">
-        <button
-          :class="['conversation-chip', activeConversationId === defaultConversation.id ? 'active' : '']"
-          @click="emit('activate-conversation', defaultConversation.id)"
-        >
-          <div class="conversation-chip-main">
-            <strong>{{ defaultConversation.name || "默认会话" }}</strong>
-          </div>
-        </button>
-      </div>
-      <div v-else class="mini-empty-card">暂无会话。</div>
-    </div>
-
     <!-- 有项目后，按“项目 -> 会话”的树形结构展示。 -->
-    <div v-else class="workspace-tree">
+    <div class="workspace-tree">
+      <div v-if="!visibleProjects.length" class="mini-empty-card">暂无项目，创建项目后即可开始会话。</div>
       <article
         v-for="project in visibleProjects"
         :key="project.id"
@@ -50,33 +27,31 @@
       >
         <div class="workspace-item-row">
           <!-- 项目折叠按钮：展开时向下箭头，收起时向右箭头。 -->
-          <button class="workspace-project-toggle" type="button" @click="toggleProjectOpen(project)">
+          <button class="workspace-project-toggle" type="button" :aria-label="isProjectOpen(project) ? '收起项目' : '展开项目'" :aria-expanded="isProjectOpen(project)" @click="toggleProjectOpen(project)">
             {{ isProjectOpen(project) ? "⌄" : ">" }}
           </button>
-          <button class="workspace-item-main" type="button" @click="toggleProjectOpen(project)">
+          <button class="workspace-item-main" type="button" :title="project.name" @click="toggleProjectOpen(project)">
+            <StarFilled v-if="project.pinned" class="workspace-pinned-icon" aria-label="已置顶" />
             <strong>{{ project.name }}</strong>
           </button>
           <!-- 项目工具栏：只在悬停或正在新建会话时显示，避免侧边栏过挤。 -->
-          <div
-            v-show="hoveredProjectId === project.id || showConversationFormFor === project.id"
-            class="project-action-cluster"
-          >
+          <div class="project-action-cluster">
             <button
               class="icon-tool-button"
               :title="showConversationFormFor === project.id ? '收起新建会话' : '新建会话'"
               @click="toggleConversationForm(project.id)"
             >
-              +
+              <Plus />
             </button>
             <button
               class="icon-tool-button"
               :title="project.pinned ? '取消置顶项目' : '置顶项目'"
               @click="emit('toggle-pin-project', project.id)"
             >
-              {{ project.pinned ? "★" : "☆" }}
+              <StarFilled v-if="project.pinned" /><Star v-else />
             </button>
-            <button class="icon-tool-button" title="重命名项目" @click="beginEditProject(project)">✎</button>
-            <button class="icon-tool-button danger" title="删除项目" @click="emit('delete-project', project.id)">×</button>
+            <button class="icon-tool-button" title="重命名项目" aria-label="重命名项目" @click="beginEditProject(project)"><EditPen /></button>
+            <button class="icon-tool-button danger" title="删除项目" aria-label="删除项目" @click="emit('delete-project', project.id)"><Delete /></button>
           </div>
         </div>
 
@@ -92,7 +67,8 @@
           <form v-if="showConversationFormFor === project.id" class="workspace-inline-form compact" @submit.prevent="submitConversation(project.id)">
             <input v-model.trim="conversationName" class="text-input" placeholder="请输入会话名称" />
             <div class="workspace-inline-actions">
-              <button class="primary-button compact-button" type="submit">创建会话</button>
+              <button class="ghost-button compact-button" type="button" @click="toggleConversationForm(project.id)">取消</button>
+              <button class="primary-button compact-button" type="submit" :disabled="!conversationName">创建会话</button>
             </div>
           </form>
 
@@ -108,22 +84,22 @@
           >
             <button
               :class="['conversation-chip', activeConversationId === conversation.id ? 'active' : '']"
+              :title="conversation.name"
+              :aria-current="activeConversationId === conversation.id ? 'true' : undefined"
               @click="emit('activate-conversation', conversation.id)"
             >
               <div class="conversation-chip-main">
+                <StarFilled v-if="conversation.pinned" class="workspace-pinned-icon" aria-label="已置顶" />
                 <strong>{{ conversation.name }}</strong>
               </div>
             </button>
 
-            <div
-              v-show="hoveredConversationId === conversation.id || activeConversationId === conversation.id"
-              class="conversation-tool-row workspace-tools-popover floating-conversation-tools"
-            >
+            <div class="conversation-tool-row workspace-tools-popover floating-conversation-tools">
               <button class="icon-tool-button" :title="conversation.pinned ? '取消置顶' : '置顶会话'" @click="emit('toggle-pin-conversation', conversation.id)">
-                {{ conversation.pinned ? "★" : "☆" }}
+                <StarFilled v-if="conversation.pinned" /><Star v-else />
               </button>
-              <button class="icon-tool-button" title="重命名" @click="beginEditConversation(conversation)">✎</button>
-              <button class="icon-tool-button danger" title="删除" @click="emit('delete-conversation', conversation.id)">×</button>
+              <button class="icon-tool-button" title="重命名会话" aria-label="重命名会话" @click="beginEditConversation(conversation)"><EditPen /></button>
+              <button class="icon-tool-button danger" title="删除会话" aria-label="删除会话" @click="emit('delete-conversation', conversation.id)"><Delete /></button>
             </div>
           </div>
 
@@ -146,6 +122,7 @@
 
 <script setup>
 import { computed, ref, watch } from "vue";
+import { Delete, EditPen, Plus, Star, StarFilled } from "@element-plus/icons-vue";
 
 const props = defineProps({
   // projects 来自后端工作区数据，结构是 project.conversations。
@@ -175,7 +152,6 @@ const emit = defineEmits([
 const showProjectForm = ref(false);
 const projectName = ref("");
 const showConversationFormFor = ref("");
-const showDefaultConversationForm = ref(false);
 const conversationName = ref("");
 const editingProjectId = ref("");
 const editingProjectName = ref("");
@@ -187,9 +163,13 @@ const openedProjectIds = ref({});
 
 // computed 用来从 props.projects 推导数据：默认项目、默认会话、可见项目列表。
 // 它有缓存，依赖不变时不会反复计算。
-const defaultProject = computed(() => props.projects.find((project) => project.name === "默认项目") || null);
-const defaultConversation = computed(() => defaultProject.value?.conversations?.[0] || null);
-const visibleProjects = computed(() => props.projects.filter((project) => project.name !== "默认项目"));
+const visibleProjects = computed(() => [...props.projects]
+  .sort((first, second) => Number(Boolean(second.pinned)) - Number(Boolean(first.pinned)))
+  .map((project) => ({
+    ...project,
+    conversations: [...(project.conversations || [])]
+      .sort((first, second) => Number(Boolean(second.pinned)) - Number(Boolean(first.pinned))),
+  })));
 
 watch(
   () => [props.projects, props.activeProjectId],
@@ -218,10 +198,6 @@ watch(
     // 新建会话有两种情况：没有项目时挂到默认项目；有项目时挂到当前项目。
     if (value === oldValue) return;
     conversationName.value = "";
-    if (!visibleProjects.value.length) {
-      showDefaultConversationForm.value = true;
-      return;
-    }
     const targetProject =
       visibleProjects.value.find((project) => project.id === props.activeProjectId) ||
       visibleProjects.value[0];
@@ -247,19 +223,15 @@ function toggleProjectOpen(project) {
   };
 }
 
-function toggleProjectForm() {
-  showProjectForm.value = !showProjectForm.value;
-  if (!showProjectForm.value) {
-    projectName.value = "";
-  }
-}
-
 function submitProject() {
   // 简单校验：项目名为空时不提交。真正的创建由父组件调用后端接口。
   if (!projectName.value) return;
-  emit("create-project", projectName.value);
-  projectName.value = "";
-  showProjectForm.value = false;
+  emit("create-project", projectName.value, (success) => {
+    if (success) {
+      projectName.value = "";
+      showProjectForm.value = false;
+    }
+  });
 }
 
 function beginEditProject(project) {
@@ -275,23 +247,25 @@ function cancelProjectEdit() {
 
 function submitProjectRename(projectId) {
   if (!editingProjectName.value) return;
-  emit("rename-project", projectId, editingProjectName.value);
-  cancelProjectEdit();
+  emit("rename-project", projectId, editingProjectName.value, (success) => {
+    if (success) cancelProjectEdit();
+  });
 }
 
 function toggleConversationForm(projectId) {
   showConversationFormFor.value = showConversationFormFor.value === projectId ? "" : projectId;
-  showDefaultConversationForm.value = false;
   conversationName.value = "";
 }
 
 function submitConversation(projectId) {
   // 创建会话同样只抛事件，接口请求集中放在 useInterviewApp 里。
   if (!conversationName.value) return;
-  emit("create-conversation", projectId, conversationName.value);
-  conversationName.value = "";
-  showConversationFormFor.value = "";
-  showDefaultConversationForm.value = false;
+  emit("create-conversation", projectId, conversationName.value, (success) => {
+    if (success) {
+      conversationName.value = "";
+      showConversationFormFor.value = "";
+    }
+  });
 }
 
 function beginEditConversation(conversation) {
@@ -306,7 +280,8 @@ function cancelConversationEdit() {
 
 function submitConversationRename(conversationId) {
   if (!editingConversationName.value) return;
-  emit("rename-conversation", conversationId, editingConversationName.value);
-  cancelConversationEdit();
+  emit("rename-conversation", conversationId, editingConversationName.value, (success) => {
+    if (success) cancelConversationEdit();
+  });
 }
 </script>

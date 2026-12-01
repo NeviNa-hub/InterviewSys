@@ -3454,10 +3454,6 @@ button:disabled {
   position: relative;
 }
 
-.workspace-item-main {
-  padding-right: 7.2rem;
-}
-
 .project-action-cluster {
   position: absolute;
   top: 50%;
@@ -3474,8 +3470,18 @@ button:disabled {
   transform: translateY(-50%);
 }
 
-.workspace-project-card:not(.hovering) .project-action-cluster {
-  display: none;
+.project-action-cluster,
+.floating-conversation-tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-project-card:hover .project-action-cluster,
+.workspace-project-card:focus-within .project-action-cluster,
+.conversation-item:hover .floating-conversation-tools,
+.conversation-item:focus-within .floating-conversation-tools {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .conversation-chip-meta {
@@ -3566,12 +3572,11 @@ button:disabled {
   transform: translateY(-50%);
 }
 
-.sidebar-create-menu:hover .workspace-create-trigger {
-  opacity: 0;
-}
-
-.sidebar-create-menu:hover .sidebar-create-popover {
+.sidebar-create-popover.is-open {
   display: flex;
+  top: calc(100% + 0.25rem);
+  transform: none;
+  border-radius: 12px;
 }
 
 .sidebar-create-popover button {
@@ -4166,3 +4171,54 @@ button:disabled {
   }
 }
 .demo-notice { padding: 6px 16px; text-align: center; background: #fff4d6; color: #644600; font-size: 13px; }
+
+.sidebar-icon-button svg,
+.icon-tool-button svg,
+.bubble-action-icon svg {
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+}
+
+.workspace-pinned-icon {
+  width: 0.8rem;
+  height: 0.8rem;
+  flex: none;
+  margin-right: 0.35rem;
+  color: #e7bb66;
+  vertical-align: middle;
+}
+
+.history-section-title {
+  margin: 1.5rem 0 0.75rem;
+  color: #24364b;
+  font-size: 1rem;
+}
+
+.history-detail-card {
+  min-width: 0;
+}
+
+.history-detail-card .chat-history-shell {
+  height: auto;
+  max-height: 32rem;
+  border: 1px solid #e2e9f1;
+  border-radius: 12px;
+}
+
+.history-item-top strong,
+.history-item-meta {
+  overflow-wrap: anywhere;
+}
+
+.history-item:focus-visible {
+  outline: 2px solid #357bb5;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .history-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}

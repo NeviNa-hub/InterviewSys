@@ -9,7 +9,7 @@ const fail = (status, message) => { throw Object.assign(new Error(message), { st
 function newSession() {
   const first = project();
   return {
-    user: { id: 1, role: "admin", display_name: "演示用户", email: "demo@example.test" },
+    user: null,
     workspace: { projects: [first], active_project_id: first.id, active_conversation_id: first.conversations[0].id, onboarding_completed: false },
     candidates: {}, records: [], runs: [], organizations: [], roles: ["前端开发", "后端开发", "数据分析"],
     configuration: { templates: [], questions: [], prompts: [], documents: [], models: [] },
@@ -45,6 +45,7 @@ function editWorkspace(w, method, path, data) {
 }
 
 async function readBody(req) {
+  if (req.method === "GET" || req.method === "HEAD") return {};
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -92,7 +93,7 @@ async function dispatch(path, method, data, s, res) {
   } else if (path === "interview/end") { c.interview_finished = true; c.interview_score = 80; }
   else if (path === "interview/report") {
     c.interview_report = "模拟面试报告：建议补充方案对比、指标和复盘。"; c.interview_report_file = "demo.md"; c.interview_score = 80;
-    s.records.unshift({ id: randomUUID(), role_name: c.interview_state.target_role, score: 80, created_at: new Date().toISOString(), report_text: c.interview_report, history: structuredClone(c.interview_history), snapshot: structuredClone(c) });
+    s.records.unshift({ id: randomUUID(), role_name: c.interview_state.target_role, score: 80, created_at: new Date().toISOString(), report_file: c.interview_report_file, report_text: c.interview_report, history: structuredClone(c.interview_history), snapshot: structuredClone(c) });
   } else if (path.endsWith("/download")) {
     const text = path.startsWith("history/") ? s.records.find(r => r.id === path.split("/")[2])?.report_text : c.interview_report;
     if (!text) fail(404, "尚未生成报告");

@@ -291,7 +291,7 @@ export function useInterviewApp() {
   }
 
   async function clearQaHistory() {
-    if (!candidate.value) {
+    if (!candidate.value || isTyping.value || loadingAction.value === LOADING_ACTIONS.QA_CLEAR) {
       return;
     }
     appStore.setLoadingAction(LOADING_ACTIONS.QA_CLEAR);
@@ -323,41 +323,18 @@ export function useInterviewApp() {
 
   async function startInterview() {
     await ensureCandidateReady();
-    if (!candidate.value || isTyping.value) {
+    if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
     }
-    await refreshRoleOptions({ silent: true });
     appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_START);
     appStore.setErrorMessage("");
     appStore.setProgressMessage(
       resumeFile.value || candidate.value.resume_text ? "正在分析简历..." : "正在生成首个问题..."
     );
     try {
-      // 先在前端乐观清空上一轮结果，避免新一轮首题还没返回时，
-      // 页面继续展示上一轮的得分、报告和“已结束”状态。
-      const optimistic = cloneValue(candidate.value);
-      optimistic.interview_history = [];
-      optimistic.interview_questions = [];
-      optimistic.interview_report = "";
-      optimistic.interview_report_file = "";
-      optimistic.latest_report_record_id = null;
-      optimistic.interview_score = 0;
-      optimistic.interview_finished = false;
-      optimistic.interview_started = false;
-      candidate.value = optimistic;
-
+      await refreshRoleOptions({ silent: true });
       if (resumeFile.value) {
         await uploadResume({ silent: true });
-        const afterResumeUpload = cloneValue(candidate.value);
-        afterResumeUpload.interview_history = [];
-        afterResumeUpload.interview_questions = [];
-        afterResumeUpload.interview_report = "";
-        afterResumeUpload.interview_report_file = "";
-        afterResumeUpload.latest_report_record_id = null;
-        afterResumeUpload.interview_score = 0;
-        afterResumeUpload.interview_finished = false;
-        afterResumeUpload.interview_started = false;
-        candidate.value = afterResumeUpload;
         appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_START);
         appStore.setProgressMessage("正在生成首个问题...");
       }
@@ -374,7 +351,7 @@ export function useInterviewApp() {
   }
 
   async function endInterview() {
-    if (!candidate.value) {
+    if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
     }
     appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_END);
@@ -390,7 +367,7 @@ export function useInterviewApp() {
   }
 
   async function generateReport() {
-    if (!candidate.value) {
+    if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
     }
     appStore.setLoadingAction(LOADING_ACTIONS.REPORT);
@@ -422,6 +399,9 @@ export function useInterviewApp() {
     try {
       const result = await apiGet("/api/history/interviews");
       historyRecords.value = result.records || [];
+      if (selectedHistoryRecord.value && !historyRecords.value.some((record) => record.id === selectedHistoryRecord.value.id)) {
+        appStore.setSelectedHistoryRecord(null);
+      }
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.HISTORY_LIST));
     } finally {
@@ -457,6 +437,7 @@ export function useInterviewApp() {
 
   async function renameProject(projectId, name) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
+    appStore.setErrorMessage("");
     try {
       const data = await apiPut(`/api/workspace/projects/${projectId}`, { name });
       syncAppPayload(data);
@@ -511,6 +492,7 @@ export function useInterviewApp() {
     // 会话属于工作区状态，最终以后端返回为准。
     // 前端不自己拼接 conversations，避免排序、置顶、激活状态和后端不一致。
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
+    appStore.setErrorMessage("");
     try {
       const data = await apiPost(`/api/workspace/projects/${projectId}/conversations`, { name });
       syncAppPayload(data);
@@ -524,6 +506,7 @@ export function useInterviewApp() {
 
   async function renameConversation(conversationId, name) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
+    appStore.setErrorMessage("");
     try {
       const data = await apiPut(`/api/workspace/conversations/${conversationId}`, { name });
       syncAppPayload(data);
@@ -563,10 +546,20 @@ export function useInterviewApp() {
     }
   }
 
-  async function updateConversationMode(conversationId, preferredMode) {
+  let modeUpdateQueue = Promise.resolve();
+
+  function updateConversationMode(conversationId, preferredMode) {
+    const conversation = workspace.value.projects
+      .flatMap((project) => project.conversations)
+      .find((item) => item.id === conversationId);
+    if (conversation) conversation.preferred_mode = preferredMode;
+    modeUpdateQueue = modeUpdateQueue.then(() => saveConversationMode(conversationId, preferredMode));
+    return modeUpdateQueue;
+  }
+
+  async function saveConversationMode(conversationId, preferredMode) {
     try {
-      const data = await apiPost(`/api/workspace/conversations/${conversationId}/mode`, { preferred_mode: preferredMode });
-      syncAppPayload(data, { mode: preferredMode });
+      await apiPost(`/api/workspace/conversations/${conversationId}/mode`, { preferred_mode: preferredMode });
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "同步会话模式失败。"));
     }
@@ -592,6 +585,7 @@ export function useInterviewApp() {
   async function openHistoryRecord(recordId) {
     appStore.setLoadingAction(LOADING_ACTIONS.HISTORY);
     appStore.setErrorMessage("");
+    appStore.setSelectedHistoryRecord(null);
     try {
       const result = await apiGet(`/api/history/interviews/${recordId}`);
       appStore.setSelectedHistoryRecord(result.record || null);
@@ -604,14 +598,17 @@ export function useInterviewApp() {
   }
 
   async function restoreHistoryRecord(recordId) {
+    if (isTyping.value || loadingAction.value === LOADING_ACTIONS.HISTORY) return;
     appStore.setLoadingAction(LOADING_ACTIONS.HISTORY);
     appStore.setErrorMessage("");
     try {
       const result = await apiPost(`/api/history/interviews/${recordId}/restore`, {});
       candidate.value = result.candidate;
       appStore.setMode(MODES.INTERVIEW);
+      return true;
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.HISTORY_RESTORE));
+      return false;
     } finally {
       appStore.setLoadingAction("");
     }
@@ -619,7 +616,7 @@ export function useInterviewApp() {
 
   async function sendQaMessage() {
     await ensureCandidateReady();
-    if (!candidate.value || !qaInput.value.trim() || isTyping.value) {
+    if (!candidate.value || !qaInput.value.trim() || isTyping.value || loadingAction.value === LOADING_ACTIONS.QA_CLEAR) {
       return;
     }
 
@@ -652,7 +649,7 @@ export function useInterviewApp() {
 
   async function sendInterviewMessage() {
     await ensureCandidateReady();
-    if (!candidate.value || !interviewInput.value.trim() || isTyping.value) {
+    if (!candidate.value || !candidate.value.interview_started || candidate.value.interview_finished || !interviewInput.value.trim() || isTyping.value || loadingAction.value) {
       return;
     }
     const message = interviewInput.value.trim();
@@ -735,10 +732,11 @@ export function useInterviewApp() {
     if (!history?.length || history[history.length - 1]?.role !== "assistant") {
       return;
     }
+    const previousReply = (history[history.length - 1].content || "").replace(UI_TEXT.INTERRUPTED_SUFFIX, "");
 
     history[history.length - 1] = {
       ...history[history.length - 1],
-      content: pendingMessage,
+      content: action === STREAM_ACTIONS.RESUME && previousReply ? previousReply : pendingMessage,
       status: MESSAGE_STATUS.GENERATING,
     };
     candidate.value = optimistic;
@@ -747,12 +745,13 @@ export function useInterviewApp() {
     // resume：后端基于已生成的 partial reply 继续生成。
     await streamAssistantReply({
       path,
-      payload: { action },
+      payload: { action, ...(action === STREAM_ACTIONS.RESUME ? { partial_reply: previousReply } : {}) },
       historyKey,
       assistantIndex: history.length - 1,
       pendingMessage,
       fallbackErrorMessage,
       abortedMessage,
+      previousReply,
     });
   }
 
@@ -764,6 +763,7 @@ export function useInterviewApp() {
     pendingMessage,
     fallbackErrorMessage,
     abortedMessage,
+    previousReply = "",
   }) {
     /*
      * 真流式链路：
@@ -779,6 +779,7 @@ export function useInterviewApp() {
      */
     const controller = new AbortController();
     let partialText = "";
+    currentRunId.value = "";
     appStore.setTypingState({ historyKey, messageIndex: assistantIndex, controller });
     appStore.setStopRequested(false);
     appStore.setProgressMessage("");
@@ -812,7 +813,7 @@ export function useInterviewApp() {
 
       // reader 结束后再 decode 一次，用于刷出 TextDecoder 内部剩余字符。
       buffer += decoder.decode();
-      handleStreamBuffer(buffer, historyKey, assistantIndex, pendingMessage, (chunkText, nextCandidate) => {
+      handleStreamBuffer(buffer ? `${buffer}\n` : buffer, historyKey, assistantIndex, pendingMessage, (chunkText, nextCandidate) => {
         partialText = chunkText;
         if (nextCandidate) {
           candidate.value = nextCandidate;
@@ -826,7 +827,7 @@ export function useInterviewApp() {
       if (error?.name === "AbortError") {
         // 用户点击“停止”会触发 AbortController.abort()，fetch 抛 AbortError。
         // 这不是系统崩溃，而是用户主动中断，所以标记为 interrupted。
-        const interruptedText = partialText ? `${partialText}${UI_TEXT.INTERRUPTED_SUFFIX}` : abortedMessage;
+        const interruptedText = partialText ? `${partialText}${UI_TEXT.INTERRUPTED_SUFFIX}` : previousReply || abortedMessage;
         appStore.updateHistoryMessage(historyKey, assistantIndex, interruptedText, MESSAGE_STATUS.INTERRUPTED);
       } else {
         const recovered = path.includes("/api/interview/")
@@ -843,7 +844,7 @@ export function useInterviewApp() {
           appStore.updateHistoryMessage(
             historyKey,
             assistantIndex,
-            partialText || error.message || "回复失败，请稍后重试。",
+            partialText || previousReply || error.message || "回复失败，请稍后重试。",
             MESSAGE_STATUS.INTERRUPTED,
           );
         }
@@ -939,13 +940,16 @@ export function useInterviewApp() {
   }
 
   async function requestStopTyping() {
-    // 主动停止先通知后端写入取消标记，再中断浏览器的流读取。
-    // 这和网络意外断开不同：断网时后台任务会继续，以便稍后恢复结果。
     appStore.setStopRequested(true);
+    const controller = typingState.value?.controller;
+    let cancellation = null;
     if (currentRunId.value && typingState.value?.historyKey === "interview_history") {
-      await apiPost(`/api/platform/agent-runs/${currentRunId.value}/cancel`, {}).catch(() => null);
+      cancellation = apiPost(`/api/platform/agent-runs/${currentRunId.value}/cancel`, {}).catch((error) => {
+        appStore.setErrorMessage(normalizeErrorMessage(error, "取消后台任务失败，请稍后检查结果。"));
+      });
     }
-    typingState.value?.controller?.abort();
+    controller?.abort();
+    if (cancellation) await cancellation;
   }
 
   async function recoverCompletedInterviewRun(runId) {
