@@ -3,10 +3,23 @@
     管理知识库
   </button>
   <Teleport to="body">
-    <dialog ref="dialog" class="library-dialog" aria-label="知识库管理">
+    <dialog
+      ref="dialog"
+      class="library-dialog"
+      aria-label="知识库管理"
+      v-loading="!!busy"
+      :element-loading-text="busy"
+      element-loading-background="rgba(255, 255, 255, 0.75)"
+    >
       <header>
         <h2>知识库</h2>
-        <button @click="dialog.close()">关闭</button>
+        <button
+          class="library-close-btn"
+          aria-label="关闭"
+          @click="dialog.close()"
+        >
+          <Close />
+        </button>
       </header>
       <form @submit.prevent="createFolder">
         <input
@@ -44,7 +57,7 @@
         placeholder="搜索当前文件夹中的文件"
         aria-label="搜索文件"
       />
-      <p role="status">{{ busy || notice }}</p>
+      <p v-if="notice" role="status" class="library-notice">{{ notice }}</p>
       <ul>
         <li v-for="item in visible" :key="item.id">
           <span>{{ item.name }}</span>
@@ -52,7 +65,7 @@
           <button :disabled="!!busy" @click="remove(item)">删除</button>
         </li>
       </ul>
-      <p v-if="!busy && !visible.length">
+      <p v-if="!visible.length">
         {{ search ? "没有匹配的文件" : "当前文件夹暂无文件" }}
       </p>
       <section v-if="preview">
@@ -70,6 +83,7 @@
 </template>
 
 <script setup>
+import { Close } from "@element-plus/icons-vue";
 import { computed, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import { apiDelete, apiGet, apiPost, apiUrl } from "../api/client.js";
@@ -222,10 +236,42 @@ header,
 li {
   justify-content: space-between;
 }
+.library-close-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e2e8ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #5a6e85;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition:
+    color 0.14s ease,
+    border-color 0.14s ease,
+    background 0.14s ease;
+}
+.library-close-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.library-close-btn:hover {
+  color: #c0392b;
+  border-color: #f3b7b0;
+  background: #fff5f4;
+}
 h2,
 h3,
 p {
   margin: 0 0 12px;
+}
+.library-notice {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  color: #2b6fb0;
+  background: #eef5fc;
 }
 input,
 button,

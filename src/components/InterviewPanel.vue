@@ -3,7 +3,28 @@
     class="interview-page-shell"
     :class="{ 'is-configuring': showSetupPanel }"
   >
-    <section v-if="showSetupPanel" class="interview-setup-shell">
+    <!-- 没有任何项目时，先引导用户新建项目，再开始面试 -->
+    <section
+      v-if="showSetupPanel && !candidate?.project_id"
+      class="interview-setup-shell"
+    >
+      <div class="interview-setup-card project-required-card">
+        <div class="interview-setup-copy">
+          <span class="setup-eyebrow">请先新建项目</span>
+          <h2>选择一个项目开始面试</h2>
+          <p>
+            面试记录会按项目归类保存。请从左侧侧栏先新建一个项目（例如"前端开发求职"或"数据分析岗位练习"），然后回到这里开始。
+          </p>
+        </div>
+        <div class="project-required-tip">
+          <div class="tip-step">① 左侧"项目空间" → 点"新建项目"</div>
+          <div class="tip-step">② 填写项目岗位、公司等信息</div>
+          <div class="tip-step">③ 回到这里开始面试</div>
+        </div>
+      </div>
+    </section>
+
+    <section v-else-if="showSetupPanel" class="interview-setup-shell">
       <div class="interview-setup-card">
         <div class="interview-setup-copy">
           <span class="setup-eyebrow">模拟面试配置</span>

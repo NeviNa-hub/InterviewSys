@@ -1,5 +1,5 @@
 ﻿<template>
-  <!-- 档案/会话树组件：负责展示应聘档案、会话列表、创建/重命名/删除等操作入口。 -->
+  <!-- 档案/会话树组件：负责展示项目空间、会话列表、创建/重命名/删除等操作入口。 -->
   <div class="workspace-section">
     <form
       v-if="showProjectForm"
@@ -53,7 +53,7 @@
           type="submit"
           :disabled="!projectName"
         >
-          创建档案
+          新建项目
         </button>
       </div>
     </form>
@@ -61,7 +61,7 @@
     <!-- 有档案后，按档案 -> 会话的树形结构展示。 -->
     <div class="workspace-tree">
       <div v-if="!visibleProjects.length" class="mini-empty-card">
-        暂无应聘档案，创建档案后即可开始会话。
+        暂无项目空间，新建项目后即可开始会话。
       </div>
       <article
         v-for="project in visibleProjects"
@@ -120,23 +120,23 @@
             </button>
             <button
               class="icon-tool-button"
-              :title="project.pinned ? '取消置顶档案' : '置顶档案'"
+              :title="project.pinned ? '取消置顶项目' : '置顶项目'"
               @click="emit('toggle-pin-project', project.id)"
             >
               <StarFilled v-if="project.pinned" /><Star v-else />
             </button>
             <button
               class="icon-tool-button"
-              title="编辑档案"
-              aria-label="编辑档案"
+              title="编辑项目"
+              aria-label="编辑项目"
               @click="beginEditProject(project)"
             >
               <EditPen />
             </button>
             <button
               class="icon-tool-button danger"
-              title="删除档案"
-              aria-label="删除档案"
+              title="删除项目"
+              aria-label="删除项目"
               @click="emit('delete-project', project.id)"
             >
               <Delete />
@@ -537,7 +537,7 @@ const submitProject = () => {
 
 /**
  * 进入编辑态并复制当前档案信息，避免直接修改 props。
- * @param {Object} project 待编辑档案
+ * @param {Object} project 待编辑项目
  * @returns {void}
  */
 const beginEditProject = (project) => {

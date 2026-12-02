@@ -1,4 +1,4 @@
-import { ref, onBeforeUnmount } from "vue";
+﻿import { ref, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
 import { ElMessage } from "element-plus";
 import { apiDelete, apiGet, apiPut, apiPost, apiStreamPost } from "../api/client.js";
@@ -466,7 +466,7 @@ export function useInterviewApp() {
   }
 
   /**
-   * 创建带岗位信息的应聘档案，失败时保留表单内容并抛出错误。
+   * 创建带岗位信息的项目空间，失败时保留表单内容并抛出错误。
    * @param {Object} payload 档案名称、岗位、公司、城市和 JD
    * @returns {Promise<void>}
    */
@@ -477,7 +477,7 @@ export function useInterviewApp() {
       const data = await apiPost("/api/workspace/projects", payload);
       syncAppPayload(data);
     } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, "创建档案失败。"));
+      appStore.setErrorMessage(normalizeErrorMessage(error, "新建项目失败。"));
       throw error;
     } finally {
       appStore.setLoadingAction("");
@@ -485,7 +485,7 @@ export function useInterviewApp() {
   }
 
   /**
-   * 更新应聘档案名称和岗位信息，失败时保留编辑状态并抛出错误。
+   * 更新项目空间名称和岗位信息，失败时保留编辑状态并抛出错误。
    * @param {string} projectId 档案 ID
    * @param {Object} payload 档案名称、岗位、公司、城市和 JD
    * @returns {Promise<void>}
@@ -497,7 +497,7 @@ export function useInterviewApp() {
       const data = await apiPut(`/api/workspace/projects/${projectId}`, payload);
       syncAppPayload(data);
     } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, "重命名档案失败。"));
+      appStore.setErrorMessage(normalizeErrorMessage(error, "重命名项目失败。"));
       throw error;
     } finally {
       appStore.setLoadingAction("");
@@ -536,7 +536,7 @@ export function useInterviewApp() {
       const data = await apiDelete(`/api/workspace/projects/${projectId}`);
       syncAppPayload(data);
     } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, "删除档案失败。"));
+      appStore.setErrorMessage(normalizeErrorMessage(error, "删除项目失败。"));
       throw error;
     } finally {
       appStore.setLoadingAction("");

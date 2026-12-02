@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <section class="landing-shell">
     <div class="landing-hero">
       <div class="landing-copy">
@@ -34,7 +34,7 @@
           </article>
           <article>
             <strong>{{ projectCount }}</strong>
-            <span>应聘档案</span>
+            <span>项目空间</span>
           </article>
           <article>
             <strong>{{ conversationCount }}</strong>
@@ -99,7 +99,7 @@
       <article class="landing-guide-card">
         <h3>下一步建议</h3>
         <p>
-          先建一个应聘档案，再为不同岗位或面试主题创建独立会话，会更方便长期整理。
+          先建一个项目空间，再为不同岗位或面试主题创建独立会话，会更方便长期整理。
         </p>
       </article>
     </div>

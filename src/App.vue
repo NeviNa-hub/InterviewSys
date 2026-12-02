@@ -1,16 +1,17 @@
-<template>
-  <aside v-if="isDemo" class="demo-notice">
-    演示模式 · 使用模拟数据，服务重启后清空。请勿输入真实密码或上传个人简历。
-  </aside>
-  <!-- 首屏初始化中：这里通常在请求 /api/bootstrap，拿登录态、天气、工作区、角色配置等基础数据。 -->
-  <div v-if="bootstrapping" class="app-loading-shell">
-    <div class="app-loading-copy">正在加载智能面试辅导系统...</div>
-    <PanelSkeleton :rows="5" />
-  </div>
+﻿<template>
+  <div
+    class="app-root-wrapper"
+    v-loading="bootstrapping"
+    element-loading-text="正在加载智能面试辅导系统..."
+    element-loading-background="rgba(255, 255, 255, 0.85)"
+  >
+    <aside v-if="isDemo" class="demo-notice">
+      演示模式 · 使用模拟数据，服务重启后清空。请勿输入真实密码或上传个人简历。
+    </aside>
 
-  <!-- 未登录时只展示登录/注册页，登录成功后才进入系统工作台。 -->
-  <AuthView
-    v-else-if="!auth.authenticated"
+    <!-- 未登录时只展示登录/注册页，登录成功后才进入系统工作台。 -->
+    <AuthView
+      v-if="!auth.authenticated"
     :auth-mode="authMode"
     :login-form="loginForm"
     :register-form="registerForm"
@@ -119,6 +120,7 @@
         <QaView
           v-if="mode === QA_MODE"
           :key="workspace.active_conversation_id"
+          :candidate="candidate"
           :history="candidate?.qa_history || []"
           :meta="meta.qa"
           :show-welcome="(candidate?.qa_history || []).length === 0"
@@ -189,6 +191,7 @@
       </main>
     </div>
   </div>
+  </div>
 </template>
 
 <script setup>
@@ -200,7 +203,6 @@ import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "./constants.js";
 import AppSidebar from "./components/AppSidebar.vue";
 import ModeHeader from "./components/ModeHeader.vue";
 import OnboardingModal from "./components/OnboardingModal.vue";
-import PanelSkeleton from "./components/PanelSkeleton.vue";
 import { useInterviewApp } from "./composables/useInterviewApp.js";
 
 // App.vue 是整个前端应用的入口编排层。
@@ -407,7 +409,7 @@ async function handleGuideChoose(targetMode) {
 }
 
 /**
- * 创建应聘档案，并通过回调通知表单是否成功。
+ * 创建项目空间，并通过回调通知表单是否成功。
  * @param {Object} payload 档案名称与岗位信息
  * @param {(success: boolean) => void} done 创建结果回调
  * @returns {Promise<void>}
@@ -430,7 +432,7 @@ async function handleActivateProject(projectId) {
 }
 
 /**
- * 更新应聘档案，并保留编辑表单的成败状态。
+ * 更新项目空间，并保留编辑表单的成败状态。
  * @param {string} projectId 档案 ID
  * @param {Object} payload 档案名称与岗位信息
  * @param {(success: boolean) => void} done 更新结果回调
@@ -453,7 +455,7 @@ async function handleDeleteProject(projectId) {
   try {
     await ElMessageBox.confirm(
       "确认删除这个档案吗？档案下的会话状态会一起移除。",
-      "删除档案",
+      "删除项目",
       {
         confirmButtonText: "确认删除",
         cancelButtonText: "取消",
