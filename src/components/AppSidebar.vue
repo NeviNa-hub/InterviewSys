@@ -111,7 +111,7 @@
         </div>
       </section>
 
-      <!-- 项目空间：档案和会话都来自后端/Pinia 状态，这里只负责展示和触发创建、重命名、删除等事件。 -->
+      <!-- 项目空间：项目和会话都来自后端/Pinia 状态，这里只负责展示和触发创建、重命名、删除等事件。 -->
       <section class="sidebar-section workspace-section-wrap">
         <div v-if="isTyping" class="mini-tip">
           回答生成中，请停止或等待完成后切换会话。
@@ -146,7 +146,7 @@
                     showCreateMenu = false;
                   "
                 >
-                  新建档案
+                  新建项目
                 </button>
                 <button
                   type="button"
@@ -394,8 +394,8 @@ function toggleSection(key) {
 // 这样可以保持组件层级清晰，不让深层组件直接知道全局业务逻辑。
 /**
  * 转发项目空间编辑事件及完整岗位信息。
- * @param {string} projectId 档案 ID
- * @param {Object} payload 档案名称与岗位信息
+ * @param {string} projectId 项目 ID
+ * @param {Object} payload 项目名称与岗位信息
  * @param {(success: boolean) => void} done 更新结果回调
  * @returns {void}
  */
@@ -405,7 +405,7 @@ function forwardRenameProject(projectId, payload, done) {
 
 /**
  * 转发项目空间创建事件及完整岗位信息。
- * @param {Object} payload 档案名称与岗位信息
+ * @param {Object} payload 项目名称与岗位信息
  * @param {(success: boolean) => void} done 创建结果回调
  * @returns {void}
  */

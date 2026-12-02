@@ -12,185 +12,185 @@
     <!-- 未登录时只展示登录/注册页，登录成功后才进入系统工作台。 -->
     <AuthView
       v-if="!auth.authenticated"
-    :auth-mode="authMode"
-    :login-form="loginForm"
-    :register-form="registerForm"
-    :loading-action="loadingAction"
-    :error-message="errorMessage"
-    @update:authMode="setAuthMode"
-    @update:loginForm="setLoginForm"
-    @update:registerForm="setRegisterForm"
-    @login="login"
-    @register="register"
-  />
-
-  <div v-else :class="['app-theme-shell', `theme-${themeMode}`]">
-    <OnboardingModal
-      v-if="showOnboarding"
-      @skip="handleSkipOnboarding"
-      @choose="handleGuideChoose"
+      :auth-mode="authMode"
+      :login-form="loginForm"
+      :register-form="registerForm"
+      :loading-action="loadingAction"
+      :error-message="errorMessage"
+      @update:authMode="setAuthMode"
+      @update:loginForm="setLoginForm"
+      @update:registerForm="setRegisterForm"
+      @login="login"
+      @register="register"
     />
 
-    <!-- 首页落地页：给用户一个明确入口，避免一打开就进入空聊天框。 -->
-    <LandingView
-      v-if="isLandingRoute"
-      :auth="auth"
-      :history-count="historyRecords.length"
-      :project-count="workspace.projects.length"
-      :conversation-count="conversationCount"
-      :role-options="meta.role_options"
-      @open-mode="openMode"
-      @quick-question="startQuickQuestion"
-      @open-role="startRoleInterview"
-    />
+    <div v-else :class="['app-theme-shell', `theme-${themeMode}`]">
+      <OnboardingModal
+        v-if="showOnboarding"
+        @skip="handleSkipOnboarding"
+        @choose="handleGuideChoose"
+      />
 
-    <!-- 后台页面：根据用户角色进入管理员后台或面试官后台。 -->
-    <PlatformView
-      v-else-if="isPlatformRoute"
-      :auth="auth"
-      @back="openMode(QA_MODE)"
-      @roles-updated="handleRolesUpdated"
-    />
-
-    <div
-      v-else
-      class="app-shell"
-      :class="{ 'sidebar-collapsed': sidebarCollapsed }"
-      :style="{ '--sidebar-width': `${sidebarWidth}px` }"
-    >
-      <!-- 左侧侧边栏：承载用户信息、知识库导入、项目/会话、模式切换、LangSmith 开关。 -->
-      <AppSidebar
-        :collapsed="sidebarCollapsed"
-        @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
+      <!-- 首页落地页：给用户一个明确入口，避免一打开就进入空聊天框。 -->
+      <LandingView
+        v-if="isLandingRoute"
         :auth="auth"
-        :workspace="workspace"
-        :knowledge-files="knowledgeFiles"
-        :role-options="meta.role_options"
-        :langsmith="langsmith"
-        :langsmith-status="langsmithStatus"
-        :loading-action="loadingAction"
-        :is-typing="isTyping"
-        :mode="mode"
         :history-count="historyRecords.length"
-        :theme-mode="themeMode"
-        @go-landing="goLanding"
+        :project-count="workspace.projects.length"
+        :conversation-count="conversationCount"
+        :role-options="meta.role_options"
         @open-mode="openMode"
-        @open-platform="openPlatform"
-        @logout="logout"
-        @create-project="handleCreateProject"
-        @activate-project="handleActivateProject"
-        @rename-project="handleRenameProject"
-        @toggle-pin-project="handleTogglePinProject"
-        @delete-project="handleDeleteProject"
-        @create-conversation="handleCreateConversation"
-        @activate-conversation="handleActivateConversation"
-        @rename-conversation="handleRenameConversation"
-        @toggle-pin-conversation="handleTogglePinConversation"
-        @delete-conversation="handleDeleteConversation"
-        @knowledge-files-change="setKnowledgeFiles"
-        @import-knowledge="importKnowledge"
-        @update:langsmith="setLangsmith"
-        @save-langsmith="saveLangSmith"
+        @quick-question="startQuickQuestion"
+        @open-role="startRoleInterview"
       />
 
-      <!-- 拖拽条：pointerdown 后监听 pointermove，实现侧边栏弹性宽度。 -->
+      <!-- 后台页面：根据用户角色进入管理员后台或面试官后台。 -->
+      <PlatformView
+        v-else-if="isPlatformRoute"
+        :auth="auth"
+        @back="openMode(QA_MODE)"
+        @roles-updated="handleRolesUpdated"
+      />
+
       <div
-        class="sidebar-resizer"
-        title="拖动调整侧边栏宽度"
-        @pointerdown="startSidebarResize"
-      />
-
-      <main class="main-panel">
-        <!-- 顶部标题区：当前模式标题 + 天气信息 + 生成状态提示。 -->
-        <ModeHeader
-          :meta="activeModeMeta"
-          :weather="weather"
-          :progress-message="
-            firstReplySeconds !== null
-              ? `等待 AI 回复 · ${firstReplySeconds} 秒`
-              : mode === QA_MODE
-                ? ''
-                : progressMessage
-          "
-        />
-
-        <div v-if="errorMessage" class="error-banner">{{ errorMessage }}</div>
-
-        <!-- 问答模式：技术问答、知识库检索、流式回复都从这里进入。 -->
-        <QaView
-          v-if="mode === QA_MODE"
-          :key="workspace.active_conversation_id"
-          :candidate="candidate"
-          :history="candidate?.qa_history || []"
-          :meta="meta.qa"
-          :show-welcome="(candidate?.qa_history || []).length === 0"
-          :input-value="qaInput"
-          :is-typing="isTyping"
-          :loading-action="loadingAction"
-          :can-resume="canResumeCurrentReply"
-          :can-retry="canRetryCurrentReply"
-          :agent-events="agentEvents"
-          :current-citations="currentCitations"
-          @clear-history="clearQaHistory"
-          @send="sendQaMessage"
-          @update:inputValue="setQaInput"
-          @stop="requestStopTyping"
-          @resume-last="resumeQaReply"
-          @retry-last="retryQaReply"
-        />
-
-        <!-- 模拟面试模式：岗位选择、简历上传、数字面试官、面试聊天和报告生成。 -->
-        <InterviewView
-          v-else-if="mode === INTERVIEW_MODE"
-          :key="`interview-${mode}-${workspace.active_conversation_id}`"
-          :candidate="candidate"
+        v-else
+        class="app-shell"
+        :class="{ 'sidebar-collapsed': sidebarCollapsed }"
+        :style="{ '--sidebar-width': `${sidebarWidth}px` }"
+      >
+        <!-- 左侧侧边栏：承载用户信息、知识库导入、项目/会话、模式切换、LangSmith 开关。 -->
+        <AppSidebar
+          :collapsed="sidebarCollapsed"
+          @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
+          :auth="auth"
+          :workspace="workspace"
+          :knowledge-files="knowledgeFiles"
           :role-options="meta.role_options"
-          :selected-role="selectedRole"
-          :theme-mode="themeMode"
-          :resume-file="resumeFile"
-          :history="candidate?.interview_history || []"
-          :meta="meta.interview"
-          :show-welcome="
-            (candidate?.interview_history || []).length === 0 &&
-            !candidate?.interview_started
-          "
-          :input-value="interviewInput"
-          :is-typing="isTyping"
+          :langsmith="langsmith"
+          :langsmith-status="langsmithStatus"
           :loading-action="loadingAction"
-          :can-resume="canResumeCurrentReply"
-          :can-retry="canRetryCurrentReply"
-          :session-preview="interviewSessionPreview"
-          :agent-events="agentEvents"
-          :current-citations="currentCitations"
-          @update:selectedRole="setSelectedRole"
-          @update:themeMode="setThemeMode"
-          @resume-file-change="setResumeFile"
-          @clear-resume="clearResume"
-          @start-interview="startInterview"
-          @end-interview="endInterview"
-          @generate-report="generateReport"
-          @cancel-setup="goLanding"
-          @send="sendInterviewMessage"
-          @update:inputValue="setInterviewInput"
-          @stop="requestStopTyping"
-          @resume-last="resumeInterviewReply"
-          @retry-last="retryInterviewReply"
+          :is-typing="isTyping"
+          :mode="mode"
+          :history-count="historyRecords.length"
+          :theme-mode="themeMode"
+          @go-landing="goLanding"
+          @open-mode="openMode"
+          @open-platform="openPlatform"
+          @logout="logout"
+          @create-project="handleCreateProject"
+          @activate-project="handleActivateProject"
+          @rename-project="handleRenameProject"
+          @toggle-pin-project="handleTogglePinProject"
+          @delete-project="handleDeleteProject"
+          @create-conversation="handleCreateConversation"
+          @activate-conversation="handleActivateConversation"
+          @rename-conversation="handleRenameConversation"
+          @toggle-pin-conversation="handleTogglePinConversation"
+          @delete-conversation="handleDeleteConversation"
+          @knowledge-files-change="setKnowledgeFiles"
+          @import-knowledge="importKnowledge"
+          @update:langsmith="setLangsmith"
+          @save-langsmith="saveLangSmith"
         />
 
-        <!-- 历史面试模式：查看和恢复历史面试报告。 -->
-        <HistoryView
-          v-else
-          :records="historyRecords"
-          :selected-record="selectedHistoryRecord"
-          :loading-action="loadingAction"
-          :is-typing="isTyping"
-          @refresh-history="loadHistoryRecords"
-          @open-record="handleOpenHistoryRecord"
-          @restore-record="handleRestoreHistoryRecord"
+        <!-- 拖拽条：pointerdown 后监听 pointermove，实现侧边栏弹性宽度。 -->
+        <div
+          class="sidebar-resizer"
+          title="拖动调整侧边栏宽度"
+          @pointerdown="startSidebarResize"
         />
-      </main>
+
+        <main class="main-panel">
+          <!-- 顶部标题区：当前模式标题 + 天气信息 + 生成状态提示。 -->
+          <ModeHeader
+            :meta="activeModeMeta"
+            :weather="weather"
+            :progress-message="
+              firstReplySeconds !== null
+                ? `等待 AI 回复 · ${firstReplySeconds} 秒`
+                : mode === QA_MODE
+                  ? ''
+                  : progressMessage
+            "
+          />
+
+          <div v-if="errorMessage" class="error-banner">{{ errorMessage }}</div>
+
+          <!-- 问答模式：技术问答、知识库检索、流式回复都从这里进入。 -->
+          <QaView
+            v-if="mode === QA_MODE"
+            :key="workspace.active_conversation_id"
+            :candidate="candidate"
+            :history="candidate?.qa_history || []"
+            :meta="meta.qa"
+            :show-welcome="(candidate?.qa_history || []).length === 0"
+            :input-value="qaInput"
+            :is-typing="isTyping"
+            :loading-action="loadingAction"
+            :can-resume="canResumeCurrentReply"
+            :can-retry="canRetryCurrentReply"
+            :agent-events="agentEvents"
+            :current-citations="currentCitations"
+            @clear-history="clearQaHistory"
+            @send="sendQaMessage"
+            @update:inputValue="setQaInput"
+            @stop="requestStopTyping"
+            @resume-last="resumeQaReply"
+            @retry-last="retryQaReply"
+          />
+
+          <!-- 模拟面试模式：岗位选择、简历上传、数字面试官、面试聊天和报告生成。 -->
+          <InterviewView
+            v-else-if="mode === INTERVIEW_MODE"
+            :key="`interview-${mode}-${workspace.active_conversation_id}`"
+            :candidate="candidate"
+            :role-options="meta.role_options"
+            :selected-role="selectedRole"
+            :theme-mode="themeMode"
+            :resume-file="resumeFile"
+            :history="candidate?.interview_history || []"
+            :meta="meta.interview"
+            :show-welcome="
+              (candidate?.interview_history || []).length === 0 &&
+              !candidate?.interview_started
+            "
+            :input-value="interviewInput"
+            :is-typing="isTyping"
+            :loading-action="loadingAction"
+            :can-resume="canResumeCurrentReply"
+            :can-retry="canRetryCurrentReply"
+            :session-preview="interviewSessionPreview"
+            :agent-events="agentEvents"
+            :current-citations="currentCitations"
+            @update:selectedRole="setSelectedRole"
+            @update:themeMode="setThemeMode"
+            @resume-file-change="setResumeFile"
+            @clear-resume="clearResume"
+            @start-interview="startInterview"
+            @end-interview="endInterview"
+            @generate-report="generateReport"
+            @cancel-setup="goLanding"
+            @send="sendInterviewMessage"
+            @update:inputValue="setInterviewInput"
+            @stop="requestStopTyping"
+            @resume-last="resumeInterviewReply"
+            @retry-last="retryInterviewReply"
+          />
+
+          <!-- 历史面试模式：查看和恢复历史面试报告。 -->
+          <HistoryView
+            v-else
+            :records="historyRecords"
+            :selected-record="selectedHistoryRecord"
+            :loading-action="loadingAction"
+            :is-typing="isTyping"
+            @refresh-history="loadHistoryRecords"
+            @open-record="handleOpenHistoryRecord"
+            @restore-record="handleRestoreHistoryRecord"
+          />
+        </main>
+      </div>
     </div>
-  </div>
   </div>
 </template>
 
@@ -410,7 +410,7 @@ async function handleGuideChoose(targetMode) {
 
 /**
  * 创建项目空间，并通过回调通知表单是否成功。
- * @param {Object} payload 档案名称与岗位信息
+ * @param {Object} payload 项目名称与岗位信息
  * @param {(success: boolean) => void} done 创建结果回调
  * @returns {Promise<void>}
  */
@@ -433,8 +433,8 @@ async function handleActivateProject(projectId) {
 
 /**
  * 更新项目空间，并保留编辑表单的成败状态。
- * @param {string} projectId 档案 ID
- * @param {Object} payload 档案名称与岗位信息
+ * @param {string} projectId 项目 ID
+ * @param {Object} payload 项目名称与岗位信息
  * @param {(success: boolean) => void} done 更新结果回调
  * @returns {Promise<void>}
  */
@@ -454,18 +454,35 @@ async function handleTogglePinProject(projectId) {
 async function handleDeleteProject(projectId) {
   try {
     await ElMessageBox.confirm(
-      "确认删除这个档案吗？档案下的会话状态会一起移除。",
+      "确认删除这个项目吗？项目下的会话状态会一起移除。",
       "删除项目",
       {
         confirmButtonText: "确认删除",
         cancelButtonText: "取消",
         type: "warning",
+        beforeClose: async (action, instance, done) => {
+          if (instance.confirmButtonLoading) return;
+          if (action !== "confirm") {
+            done();
+            return;
+          }
+          instance.confirmButtonLoading = true;
+          instance.confirmButtonText = "删除中…";
+          try {
+            await app.deleteProject(projectId);
+            done();
+          } catch (error) {
+            instance.message = error.message || "删除失败，请重试。";
+          } finally {
+            instance.confirmButtonLoading = false;
+            instance.confirmButtonText = "确认删除";
+          }
+        },
       },
     );
   } catch {
     return;
   }
-  await app.deleteProject(projectId);
   if (route.name !== "landing") {
     await router.push(`/workspace/${app.mode.value}`);
   }
@@ -517,12 +534,29 @@ async function handleDeleteConversation(conversationId) {
         confirmButtonText: "确认删除",
         cancelButtonText: "取消",
         type: "warning",
+        beforeClose: async (action, instance, done) => {
+          if (instance.confirmButtonLoading) return;
+          if (action !== "confirm") {
+            done();
+            return;
+          }
+          instance.confirmButtonLoading = true;
+          instance.confirmButtonText = "删除中…";
+          try {
+            await app.deleteConversation(conversationId);
+            done();
+          } catch (error) {
+            instance.message = error.message || "删除失败，请重试。";
+          } finally {
+            instance.confirmButtonLoading = false;
+            instance.confirmButtonText = "确认删除";
+          }
+        },
       },
     );
   } catch {
     return;
   }
-  await app.deleteConversation(conversationId);
   if (route.name !== "landing") {
     await router.push(`/workspace/${app.mode.value}`);
   }

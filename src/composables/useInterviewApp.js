@@ -467,7 +467,7 @@ export function useInterviewApp() {
 
   /**
    * 创建带岗位信息的项目空间，失败时保留表单内容并抛出错误。
-   * @param {Object} payload 档案名称、岗位、公司、城市和 JD
+   * @param {Object} payload 项目名称、岗位、公司、城市和 JD
    * @returns {Promise<void>}
    */
   async function createProject(payload) {
@@ -486,8 +486,8 @@ export function useInterviewApp() {
 
   /**
    * 更新项目空间名称和岗位信息，失败时保留编辑状态并抛出错误。
-   * @param {string} projectId 档案 ID
-   * @param {Object} payload 档案名称、岗位、公司、城市和 JD
+   * @param {string} projectId 项目 ID
+   * @param {Object} payload 项目名称、岗位、公司、城市和 JD
    * @returns {Promise<void>}
    */
   async function renameProject(projectId, payload) {
@@ -535,9 +535,6 @@ export function useInterviewApp() {
     try {
       const data = await apiDelete(`/api/workspace/projects/${projectId}`);
       syncAppPayload(data);
-    } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, "删除项目失败。"));
-      throw error;
     } finally {
       appStore.setLoadingAction("");
     }
@@ -627,9 +624,6 @@ export function useInterviewApp() {
     try {
       const data = await apiDelete(`/api/workspace/conversations/${conversationId}`);
       syncAppPayload(data);
-    } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, "删除会话失败。"));
-      throw error;
     } finally {
       appStore.setLoadingAction("");
     }

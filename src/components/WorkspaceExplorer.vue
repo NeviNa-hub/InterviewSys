@@ -1,5 +1,5 @@
 ﻿<template>
-  <!-- 档案/会话树组件：负责展示项目空间、会话列表、创建/重命名/删除等操作入口。 -->
+  <!-- 项目/会话树组件：负责展示项目空间、会话列表、创建/重命名/删除等操作入口。 -->
   <div class="workspace-section">
     <form
       v-if="showProjectForm"
@@ -10,8 +10,8 @@
       <input
         v-model.trim="projectName"
         class="text-input"
-        aria-label="档案名称"
-        placeholder="档案名称，例如：阿里前端面试"
+        aria-label="项目名称"
+        placeholder="项目名称，例如：阿里前端面试"
       />
       <select v-model="projectRole" class="text-input" aria-label="目标岗位">
         <option value="">暂不设置岗位</option>
@@ -58,7 +58,7 @@
       </div>
     </form>
 
-    <!-- 有档案后，按档案 -> 会话的树形结构展示。 -->
+    <!-- 有项目后，按项目 -> 会话的树形结构展示。 -->
     <div class="workspace-tree">
       <div v-if="!visibleProjects.length" class="mini-empty-card">
         暂无项目空间，新建项目后即可开始会话。
@@ -111,7 +111,7 @@
               }}
             </span>
           </button>
-          <!-- 档案工具栏：只在悬停或正在新建会话时显示，避免侧边栏过挤。 -->
+          <!-- 项目工具栏：只在悬停或正在新建会话时显示，避免侧边栏过挤。 -->
           <div class="project-action-cluster">
             <button
               class="icon-tool-button"
@@ -158,8 +158,8 @@
           <input
             v-model.trim="editingProjectName"
             class="text-input"
-            aria-label="档案名称"
-            placeholder="输入档案名称"
+            aria-label="项目名称"
+            placeholder="输入项目名称"
           />
           <select
             v-model="editingProjectRole"
@@ -522,7 +522,7 @@ const buildProjectTitle = (project) => {
   return parts.join("｜");
 };
 
-// 校验并提交完整档案表单，真正的创建由父组件调用后端接口。
+// 校验并提交完整项目表单，真正的创建由父组件调用后端接口。
 const submitProject = () => {
   if (!projectName.value) return;
   emit(
@@ -544,7 +544,7 @@ const submitProject = () => {
 };
 
 /**
- * 进入编辑态并复制当前档案信息，避免直接修改 props。
+ * 进入编辑态并复制当前项目信息，避免直接修改 props。
  * @param {Object} project 待编辑项目
  * @returns {void}
  */
@@ -569,8 +569,8 @@ const cancelProjectEdit = () => {
 };
 
 /**
- * 提交档案名称和岗位信息修改。
- * @param {string} projectId 档案 ID
+ * 提交项目名称和岗位信息修改。
+ * @param {string} projectId 项目 ID
  * @returns {void}
  */
 const submitProjectRename = (projectId) => {

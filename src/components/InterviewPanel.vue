@@ -25,15 +25,7 @@
     </section>
 
     <section v-else-if="showSetupPanel" class="interview-setup-shell">
-      <div class="interview-setup-card">
-        <div class="interview-setup-copy">
-          <span class="setup-eyebrow">模拟面试配置</span>
-          <h2>先确定本轮面试设置</h2>
-          <p>
-            先选岗位，可选上传简历，再选择主题模式。点击开始后，页面会切换成专注的面试工作台。
-          </p>
-        </div>
-
+      <div class="interview-setup-card interview-settings">
         <div class="config-grid">
           <div class="config-item">
             <label for="interview-role">目标岗位</label>
@@ -108,26 +100,38 @@
               :aria-pressed="themeMode === item.value"
               @click="emit('update:themeMode', item.value)"
             >
-              <strong>{{ item.title }}</strong>
+              <strong
+                ><span class="theme-symbol" aria-hidden="true">{{
+                  item.value === "serious"
+                    ? "◎"
+                    : item.value === "light"
+                      ? "☏"
+                      : "ϟ"
+                }}</span
+                >{{ item.title }}</strong
+              >
               <span>{{ item.subtitle }}</span>
             </button>
           </div>
         </div>
 
-        <label class="digital-toggle-card">
-          <input v-model="digitalEnabled" type="checkbox" />
-          <span>
-            <strong>开启数字面试官</strong>
-            <small>支持面试官形象、语音播报和语音输入。</small>
-          </span>
-        </label>
+        <div class="settings-options">
+          <span class="settings-row-label">其他选项</span>
+          <label class="digital-toggle-card">
+            <input v-model="digitalEnabled" type="checkbox" />
+            <span>
+              <strong>开启数字面试官</strong>
+              <small>支持面试官形象、语音播报和语音输入。</small>
+            </span>
+          </label>
 
-        <div class="setup-info-banner">
-          {{
-            resumeFile || candidate?.resume_filename
-              ? "开始后将结合所选简历和目标岗位提问。"
-              : "如果不上传简历，系统会按岗位通用能力推进本轮面试。"
-          }}
+          <div class="setup-info-banner">
+            {{
+              resumeFile || candidate?.resume_filename
+                ? "开始后将结合所选简历和目标岗位提问。"
+                : "如果不上传简历，系统会按岗位通用能力推进本轮面试。"
+            }}
+          </div>
         </div>
 
         <div class="interview-setup-actions">
@@ -764,6 +768,123 @@ function handleVoiceInput(transcript) {
   .config-grid,
   .interview-theme-list {
     grid-template-columns: 1fr;
+  }
+}
+
+/* 配置分区共用标签列，使上传、主题和其他选项沿同一条基线排列。 */
+.interview-setup-card.interview-settings {
+  width: 100%;
+  max-width: 1400px;
+  padding: 0 clamp(0px, 3vw, 72px) 24px;
+  margin-inline: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.interview-settings .config-grid {
+  display: block;
+}
+.interview-settings .config-item,
+.interview-settings .settings-options {
+  display: grid;
+  grid-template-columns: minmax(130px, 19%) minmax(0, 1fr);
+  column-gap: 24px;
+  row-gap: 12px;
+  padding-block: 30px;
+  border-bottom: 1px solid #eaeae7;
+  margin: 0;
+  align-items: start;
+}
+.interview-settings .config-item > label,
+.settings-row-label {
+  grid-column: 1;
+  grid-row: 1;
+  padding-top: 14px;
+  font-weight: 600;
+  color: #111;
+}
+.interview-settings .config-item > :not(label),
+.interview-settings .config-item > label.resume-default-option,
+.settings-options > :not(.settings-row-label) {
+  grid-column: 2;
+}
+.interview-settings .config-item > label.resume-default-option {
+  grid-row: auto;
+  padding: 0;
+}
+.interview-settings :is(.text-input, .file-input) {
+  min-height: 54px;
+  border-radius: 15px;
+  background: #fbfbfa;
+}
+.interview-settings .interview-theme-list {
+  gap: 20px;
+}
+.interview-settings .theme-mode-card {
+  padding: 20px;
+  min-height: 120px;
+  border-radius: 18px;
+  background: #fff;
+}
+.interview-settings .theme-mode-card.active {
+  background: #fafaf8;
+  border-color: #111;
+}
+.interview-settings .theme-mode-card strong {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.interview-settings .theme-symbol {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #efefed;
+  font-size: 24px;
+}
+.interview-settings .digital-toggle-card {
+  margin: 0;
+  padding: 20px;
+  border-radius: 16px;
+}
+.interview-settings .setup-info-banner {
+  margin: 12px 0 0;
+  padding: 16px 20px;
+  background: #fbfbfa;
+}
+.interview-settings .interview-setup-actions {
+  padding-top: 24px;
+  margin-top: 28px;
+  border-top: 1px solid #e5e5e2;
+}
+.interview-settings .interview-setup-actions button {
+  padding: 16px 24px;
+  border-radius: 15px;
+}
+@media (max-width: 1000px) {
+  .interview-settings .interview-theme-list {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 640px) {
+  .interview-settings .config-item,
+  .interview-settings .settings-options {
+    grid-template-columns: minmax(0, 1fr);
+    padding-block: 20px;
+  }
+  .interview-settings .config-item > :not(label),
+  .interview-settings .config-item > label.resume-default-option,
+  .settings-options > :not(.settings-row-label) {
+    grid-column: 1;
+  }
+  .interview-settings .config-item > label,
+  .settings-row-label {
+    padding-top: 0;
   }
 }
 </style>
