@@ -30,7 +30,7 @@ Vue 3、JavaScript、Vite、Vue Router、Pinia、Axios、ECharts。普通接口�
 
 准备 Node.js 22 和 npm，以下命令在前端仓库根目录执行。
 
-**本地演示**：首次执行 `npm ci` 安装依赖，然后执行 `npm run dev`，打开终端显示的地址（默认 http://localhost:5173）。以后直接执行 `npm run dev`。模拟模式无需后端或模型密钥，服务重启后演示数据会清空。
+**本地演示**：首次执行 `npm ci` 安装依赖，然后执行 `npm run dev`，打开终端显示的地址（默认 http://127.0.0.1:5268）。以后直接执行 `npm run dev`。模拟模式无需后端或模型密钥，服务重启后演示数据会清空。
 
 **连接服务器**：在前端根目录创建 `.env.development.local`，填写服务器上面试系统的 Nginx 地址，然后重新执行 `npm run dev`。
 

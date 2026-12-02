@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
     }] : [])],
     define: { "import.meta.env.VITE_INTERVIEW_DEMO": JSON.stringify(demo) },
     optimizeDeps: { entries: ["index.html"] },
-    server: { host: "127.0.0.1", port: 5173, strictPort: true,
+    server: { host: "127.0.0.1", port: 5268, strictPort: true,
       watch: { ignored: ["**/.trunk/**"] },
       proxy: !demo && target ? { "/api": { target, changeOrigin: true, cookieDomainRewrite: "" } } : undefined },
   };
