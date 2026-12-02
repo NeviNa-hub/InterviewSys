@@ -35,9 +35,27 @@
       </div>
     </div>
 
+    <!-- 数字人模式下普通 assistant 气泡被隐藏，这里补一份文字稿，避免听不到播报时看不到题目。 -->
+    <p v-if="latestText" class="digital-transcript">{{ latestText }}</p>
+
+    <!-- 数字人模式隐藏了 assistant 气泡，继续生成/重试入口要在这里保留，否则中断后无法恢复。 -->
+    <div v-if="canResume || canRetry" class="digital-actions digital-recovery-actions">
+      <button v-if="canResume" class="ghost-button compact-button" type="button" @click="emit('resume-last')">
+        继续生成
+      </button>
+      <button v-if="canRetry" class="ghost-button compact-button" type="button" @click="emit('retry-last')">
+        重试本轮回答
+      </button>
+    </div>
+
     <div class="digital-actions">
-      <button class="ghost-button compact-button" type="button" :disabled="!speechSupported" @click="speakLatest">
-        播放语音
+      <button
+        class="ghost-button compact-button"
+        type="button"
+        :disabled="!speechSupported || !latestText.trim() || speaking"
+        @click="toggleSpeech"
+      >
+        {{ isSpeaking ? "停止播报" : "播放语音" }}
       </button>
       <button
         :class="['primary-button', 'compact-button', recognizing ? 'stop-mode' : '']"
@@ -63,16 +81,31 @@
 
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { MESSAGE_STATUS } from "../constants/app.js";
 
+/**
+ * 数字面试官组件入参。
+ * @property {boolean} enabled 是否展示数字人面板
+ * @property {boolean} speaking 面试官是否正在生成回复
+ * @property {string} latestText 最新一条面试官消息文本
+ * @property {string} latestStatus 最新一条面试官消息状态，用于避免自动播报未完成或被中断的回复
+ * @property {boolean} canResume 最后一条面试官消息是否支持继续生成
+ * @property {boolean} canRetry 最后一条面试官消息是否支持重试
+ * @property {Array} agentEvents Agent 执行事件列表
+ * @property {Array} interviewPlan 本轮面试能力维度计划
+ */
 const props = defineProps({
   enabled: { type: Boolean, default: false },
   speaking: { type: Boolean, default: false },
   latestText: { type: String, default: "" },
+  latestStatus: { type: String, default: "" },
+  canResume: { type: Boolean, default: false },
+  canRetry: { type: Boolean, default: false },
   agentEvents: { type: Array, default: () => [] },
   interviewPlan: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(["update:enabled", "voice-input"]);
+const emit = defineEmits(["update:enabled", "voice-input", "resume-last", "retry-last"]);
 
 /*
  * 数字面试官组件学习重点
@@ -89,6 +122,7 @@ const live2dUrl =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_LIVE2D_URL) ||
   "";
 const recognizing = ref(false);
+const isSpeaking = ref(false);
 const lastSpokenText = ref("");
 const live2dLoaded = ref(false);
 let recognition = null;
@@ -101,12 +135,13 @@ const recognitionSupported = computed(
 // visualState 不需要单独存，因为它完全由 recognizing/speaking 推导出来。
 const visualState = computed(() => {
   if (recognizing.value) return "listening";
-  if (props.speaking) return "speaking";
+  if (isSpeaking.value) return "speaking";
   return "idle";
 });
 const statusText = computed(() => {
   if (recognizing.value) return "正在聆听你的回答";
-  if (props.speaking) return "正在提问";
+  if (isSpeaking.value) return "正在播报问题";
+  if (props.speaking) return "正在组织问题";
   return "待机中";
 });
 const helperText = computed(() => {
@@ -117,6 +152,7 @@ const helperText = computed(() => {
 const latestAgentEvent = computed(() => [...props.agentEvents].reverse().find((event) => event?.content || event?.node));
 const agentStageTitle = computed(() => {
   if (recognizing.value) return "候选人语音输入中";
+  if (isSpeaking.value) return "面试官正在播报问题";
   if (props.speaking) return "面试官正在组织问题";
   return "Agent 面试流程待命";
 });
@@ -131,15 +167,43 @@ const agentStageDetail = computed(() => {
 function speakLatest() {
   // SpeechSynthesis 是浏览器内置语音合成能力，不需要额外后端服务。
   // 不同浏览器支持情况不同，所以按钮会根据 speechSupported 禁用。
-  if (!speechSupported.value || !props.latestText.trim()) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(props.latestText.replace(/\s+/g, " ").slice(0, 260));
+  const text = props.latestText.trim();
+  if (!speechSupported.value || !text) return;
+  const synth = window.speechSynthesis;
+  synth.cancel();
+  const utterance = new SpeechSynthesisUtterance(text.replace(/\s+/g, " ").slice(0, 260));
   utterance.lang = "zh-CN";
   // rate 控制语速。1 是默认语速，这里略微调快，让面试官反馈更利落。
   utterance.rate = 1.22;
   utterance.pitch = 1;
-  window.speechSynthesis.speak(utterance);
+  utterance.onstart = () => {
+    isSpeaking.value = true;
+  };
+  utterance.onend = () => {
+    isSpeaking.value = false;
+  };
+  utterance.onerror = () => {
+    isSpeaking.value = false;
+  };
   lastSpokenText.value = props.latestText;
+  synth.speak(utterance);
+}
+
+// 停止正在进行的播报。面试中断、结束或重新开始时都会复用这里。
+function stopSpeaking() {
+  if (speechSupported.value) {
+    window.speechSynthesis.cancel();
+  }
+  isSpeaking.value = false;
+}
+
+// 按钮在“播放语音”和“停止播报”之间切换，方便用户随时打断较长的播报。
+function toggleSpeech() {
+  if (isSpeaking.value) {
+    stopSpeaking();
+    return;
+  }
+  speakLatest();
 }
 
 function buildRecognition() {
@@ -174,28 +238,51 @@ function toggleRecognition() {
   // - 录音中：stop，等待 onend 把 recognizing 设回 false
   if (!recognitionSupported.value) return;
   if (recognizing.value) {
-    recognition?.stop();
     recognizing.value = false;
+    try {
+      recognition?.stop();
+    } catch {
+      // 录音已经结束时再次 stop 可能抛错，忽略即可。
+    }
     return;
   }
   recognition = buildRecognition();
   if (!recognition) return;
   recognizing.value = true;
-  recognition.start();
+  try {
+    recognition.start();
+  } catch {
+    // 麦克风权限被拒绝或浏览器拒绝重复启动时，回到未录音状态。
+    recognizing.value = false;
+  }
 }
 
 watch(
-  () => props.latestText,
-  (text) => {
-    // watch 用于监听父组件传入的 latestText。
-    // 当 AI 新问题生成完后，自动播报一次，避免用户还要手动点播放。
-    if (!props.enabled || props.speaking || !text || text === lastSpokenText.value) return;
+  () => props.speaking,
+  (typing) => {
+    // 用户提交回答或重试时，先打断上一轮尚未读完的播报。
+    if (typing) stopSpeaking();
+  },
+);
+
+watch(
+  () => [props.latestText, props.speaking, props.latestStatus],
+  ([text, typing]) => {
+    // 只自动播报完整生成的面试官回复：
+    // 生成中不播报，被用户手动停止或出错的中断回复也不播报。
+    if (!props.enabled || typing || !text || text === lastSpokenText.value) return;
+    if ([MESSAGE_STATUS.GENERATING, MESSAGE_STATUS.INTERRUPTED].includes(props.latestStatus)) return;
     speakLatest();
   },
 );
 
 onBeforeUnmount(() => {
-  recognition?.stop?.();
-  if (speechSupported.value) window.speechSynthesis.cancel();
+  // 先停播报，再回收录音，避免 stop 抛错时漏掉语音中断。
+  stopSpeaking();
+  try {
+    recognition?.stop?.();
+  } catch {
+    // 录音已经结束时再次 stop 可能抛错，忽略即可。
+  }
 });
 </script>

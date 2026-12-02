@@ -13,6 +13,7 @@
     :loading-action="loadingAction"
     :can-resume="canResume"
     :can-retry="canRetry"
+    :session-preview="sessionPreview"
     :agent-events="agentEvents"
     :current-citations="currentCitations"
     @update:selectedRole="emit('update:selectedRole', $event)"
@@ -48,6 +49,7 @@ defineProps({
   loadingAction: { type: String, default: "" },
   canResume: { type: Boolean, default: false },
   canRetry: { type: Boolean, default: false },
+  sessionPreview: { type: Boolean, default: false },
   agentEvents: { type: Array, default: () => [] },
   currentCitations: { type: Array, default: () => [] },
 });

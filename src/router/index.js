@@ -16,7 +16,7 @@ const routes = [
     component: RouteStub,
   },
   {
-    // 工作台三种模式：问答、模拟面试、历史记录。
+    // 工作台三种模式：问答、模拟面试、历史面试。
     // :mode 是动态路由参数，App.vue 会读取它并同步到 mode 状态。
     path: "/workspace/:mode(qa|interview|history)",
     name: "workspace",

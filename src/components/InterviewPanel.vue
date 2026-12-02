@@ -1,5 +1,5 @@
 <template>
-  <section class="interview-page-shell">
+  <section class="interview-page-shell" :class="{ 'is-configuring': showSetupPanel }">
     <section v-if="showSetupPanel" class="interview-setup-shell">
       <div class="interview-setup-card">
         <div class="interview-setup-copy">
@@ -10,15 +10,16 @@
 
         <div class="config-grid">
           <div class="config-item">
-            <label>目标岗位</label>
-            <select class="text-input" :value="selectedRole" @change="emit('update:selectedRole', $event.target.value)">
+            <label for="interview-role">目标岗位</label>
+            <select id="interview-role" class="text-input" :value="selectedRole" @change="emit('update:selectedRole', $event.target.value)">
               <option v-for="role in roleOptions" :key="role" :value="role">{{ role }}</option>
             </select>
           </div>
 
           <div class="config-item">
-            <label>上传简历（可选）</label>
+            <label for="interview-resume">上传简历（可选）</label>
             <input
+              id="interview-resume"
               class="file-input"
               type="file"
               accept=".pdf,.docx,.txt,.md"
@@ -43,6 +44,7 @@
               :key="item.value"
               :class="['theme-mode-card', themeMode === item.value ? 'active' : '']"
               :data-theme="item.value"
+              :aria-pressed="themeMode === item.value"
               @click="emit('update:themeMode', item.value)"
             >
               <strong>{{ item.title }}</strong>
@@ -61,23 +63,30 @@
 
         <div class="setup-info-banner">
           {{
-            candidate && candidate.resume_filename
-              ? "检测到当前会话已有简历，开始后会优先结合简历经历和岗位要求提问。"
+            resumeFile || candidate?.resume_filename
+              ? "开始后将结合所选简历和目标岗位提问。"
               : "如果不上传简历，系统会按岗位通用能力推进本轮面试。"
           }}
         </div>
 
         <div class="interview-setup-actions">
-          <button
-            class="primary-button interview-start-button"
-            :disabled="loadingAction === 'interview-start' || loadingAction === 'resume' || isTyping"
-            @click="handleStartInterview"
-          >
-            {{ hasInterviewSession ? "开始 / 重置面试" : "开始本轮面试" }}
-          </button>
           <button class="ghost-button" @click="handleCancelSetup">
             {{ hasInterviewSession ? "返回当前面试" : "取消" }}
           </button>
+          <button
+            class="primary-button interview-start-button"
+            :disabled="Boolean(loadingAction) || isTyping"
+            @click="handleStartInterview"
+          >
+            {{
+              ["interview-start", "resume"].includes(loadingAction)
+                ? "准备中..."
+                : hasInterviewSession
+                  ? "开始 / 重置面试"
+                  : "开始本轮面试"
+            }}
+          </button>
+
         </div>
       </div>
     </section>
@@ -132,9 +141,14 @@
                 class="digital-interviewer-row"
                 :speaking="isTyping"
                 :latest-text="latestAssistantText"
+                :latest-status="latestAssistantStatus"
+                :can-resume="canResume"
+                :can-retry="canRetry"
                 :agent-events="agentEvents"
                 :interview-plan="interviewPlan"
                 @voice-input="handleVoiceInput"
+                @resume-last="emit('resume-last')"
+                @retry-last="emit('retry-last')"
               />
               <ChatHistory
                 :messages="displayHistory"
@@ -221,6 +235,25 @@ import WelcomePanel from "./WelcomePanel.vue";
 import AgentExecutionPanel from "./AgentExecutionPanel.vue";
 import DigitalInterviewer from "./DigitalInterviewer.vue";
 
+/**
+ * 模拟面试面板入参。
+ * @property {Object|null} candidate 当前会话候选人状态
+ * @property {Array} roleOptions 可选目标岗位
+ * @property {string} selectedRole 当前选中的目标岗位
+ * @property {string} themeMode 当前主题模式
+ * @property {Object|null} resumeFile 待上传的简历文件
+ * @property {Array} history 当前面试对话历史
+ * @property {Object} meta 面试模式页面文案
+ * @property {boolean} showWelcome 是否展示空状态引导
+ * @property {string} inputValue 面试回答输入内容
+ * @property {boolean} isTyping 面试官是否正在生成回复
+ * @property {string} loadingAction 当前加载动作
+ * @property {boolean} canResume 最后一条回复是否可继续生成
+ * @property {boolean} canRetry 最后一条回复是否可重试
+ * @property {boolean} sessionPreview 是否强制展示已结束的面试会话（用于历史面试恢复）
+ * @property {Array} agentEvents Agent 执行事件
+ * @property {Array} currentCitations 本轮引用证据
+ */
 const props = defineProps({
   candidate: { type: Object, default: null },
   roleOptions: { type: Array, default: () => [] },
@@ -235,6 +268,7 @@ const props = defineProps({
   loadingAction: { type: String, default: "" },
   canResume: { type: Boolean, default: false },
   canRetry: { type: Boolean, default: false },
+  sessionPreview: { type: Boolean, default: false },
   agentEvents: { type: Array, default: () => [] },
   currentCitations: { type: Array, default: () => [] },
 });
@@ -257,7 +291,14 @@ const emit = defineEmits([
 
 // 纯页面展示状态和后端业务状态要分开理解。
 // showSetupPanel 只是 UI 状态，不等于真正的 interview_state。
-const showSetupPanel = ref(!(props.candidate && props.candidate.interview_started));
+// 进入面试页面时：未开始或已结束的面试都先展示配置页；
+// 只有历史面试恢复这种显式操作才强制展示已结束的会话。
+const hasActiveInterview = computed(() =>
+  Boolean(props.candidate?.interview_started && !props.candidate?.interview_finished),
+);
+const showSetupPanel = ref(
+  !(props.sessionPreview && props.candidate?.interview_started) && !hasActiveInterview.value,
+);
 const showReportDialog = ref(false);
 const digitalEnabled = ref(false);
 
@@ -271,10 +312,11 @@ const themeCards = computed(() => [
   { value: THEME_MODES.LIGHT, ...THEME_LABELS[THEME_MODES.LIGHT] },
   { value: THEME_MODES.SPRINT, ...THEME_LABELS[THEME_MODES.SPRINT] },
 ]);
-const latestAssistantText = computed(() => {
-  const latest = [...props.history].reverse().find((message) => message.role === "assistant" && message.content);
-  return String(latest?.content || "");
-});
+const latestAssistantMessage = computed(() =>
+  [...props.history].reverse().find((message) => message.role === "assistant" && message.content),
+);
+const latestAssistantText = computed(() => String(latestAssistantMessage.value?.content || ""));
+const latestAssistantStatus = computed(() => latestAssistantMessage.value?.status || "");
 const displayHistory = computed(() => {
   if (!digitalEnabled.value) {
     return props.history;
@@ -284,12 +326,22 @@ const displayHistory = computed(() => {
 });
 
 // watch 适合做“状态变化 -> 触发副作用”的逻辑。
+// 这里只在会话状态真正变化时切换面板，首次进入的展示由 showSetupPanel 的初始值决定。
 watch(
   () => props.candidate?.interview_started,
   (nextValue) => {
     showSetupPanel.value = !nextValue;
   },
-  { immediate: true },
+);
+
+// 开始面试失败时回到配置页，避免用户停在无法输入的空工作台上。
+watch(
+  () => props.loadingAction,
+  (nextValue, previousValue) => {
+    if (previousValue === "interview-start" && !nextValue && !hasActiveInterview.value) {
+      showSetupPanel.value = true;
+    }
+  },
 );
 
 watch(
@@ -310,8 +362,7 @@ function handleCancelSetup() {
 }
 
 function handleStartInterview() {
-  // 点击开始后先切到面试工作台，避免后端已经创建面试但 UI 还停留在配置面板。
-  // 后续真正的面试状态仍然以后端 /api/interview/start 返回的 candidate 为准。
+  // 点击后先进入面试工作台；如果启动失败，watch 会根据加载状态把配置页放回来。
   showSetupPanel.value = false;
   emit("start-interview");
 }
@@ -320,3 +371,88 @@ function handleVoiceInput(transcript) {
   emit("update:inputValue", transcript);
 }
 </script>
+
+<style scoped>
+.interview-page-shell.is-configuring {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  overflow-y: auto;
+}
+.interview-setup-shell {
+  display: block;
+  padding: 0 0 24px;
+}
+.interview-setup-card {
+  box-sizing: border-box;
+  width: min(100%, 736px);
+  margin-inline: auto;
+  padding: clamp(16px, 2vw, 26px);
+  background: #fff;
+  border: 1px solid #e4e4df;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
+  color: #171717;
+}
+.interview-setup-copy { margin-bottom: 22px; }
+.setup-eyebrow { font-size: .75rem; font-weight: 500; color: #333; }
+.interview-setup-copy h2 { font-size: 1.25rem; color: #111; }
+.interview-setup-copy p, .config-file-meta, .setup-info-banner, .digital-toggle-card small {
+  color: #333;
+  font-size: .82rem;
+  line-height: 1.55;
+}
+.config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.config-item { min-width: 0; }
+.config-item label, .digital-toggle-card strong { color: #111; }
+.config-item :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  color: #111;
+  border: 1px solid #deded9;
+  border-radius: 10px;
+  background: #fafaf9;
+}
+.file-input::file-selector-button {
+  color: #111;
+  background: white;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+}
+.interview-theme-picker { margin-top: 24px; }
+.interview-theme-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.theme-mode-card {
+  padding: 14px;
+  color: #111;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  box-shadow: none;
+}
+.theme-mode-card[data-theme="serious"] { background: #eef1f5; }
+.theme-mode-card[data-theme="light"] { background: #f7f1e7; }
+.theme-mode-card[data-theme="sprint"] { background: #eaf2ee; }
+.theme-mode-card.active { border-color: #202020; }
+.theme-mode-card strong, .theme-mode-card span { color: #171717; }
+.digital-toggle-card, .setup-info-banner {
+  background: #fafaf9;
+  border: 1px solid #e3e3df;
+  border-radius: 10px;
+  padding: 12px 15px;
+}
+.digital-toggle-card { margin-top: 20px; }
+.digital-toggle-card input { accent-color: #171717; }
+.setup-info-banner { border-style: dashed; }
+.interview-setup-actions { display: flex; flex-flow: row wrap; justify-content: flex-end; gap: 8px; }
+.interview-setup-actions button { width: auto; border-radius: 9px; padding: 10px 16px; box-shadow: none; }
+.interview-setup-actions .ghost-button { color: #111; background: white; border: 1px solid #ddd; }
+@media (max-width: 700px) {
+  .config-grid, .interview-theme-list { grid-template-columns: 1fr; }
+}
+</style>

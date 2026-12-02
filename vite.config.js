@@ -14,7 +14,9 @@ export default defineConfig(({ mode }) => {
       configurePreviewServer(server) { server.middlewares.use(demoMiddleware()); },
     }] : [])],
     define: { "import.meta.env.VITE_INTERVIEW_DEMO": JSON.stringify(demo) },
-    server: { host: demo ? "127.0.0.1" : "localhost", port: 5173,
+    optimizeDeps: { entries: ["index.html"] },
+    server: { host: "127.0.0.1", port: 5173, strictPort: true,
+      watch: { ignored: ["**/.trunk/**"] },
       proxy: !demo && target ? { "/api": { target, changeOrigin: true, cookieDomainRewrite: "" } } : undefined },
   };
 });

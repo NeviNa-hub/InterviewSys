@@ -1,4 +1,4 @@
-import { onBeforeUnmount } from "vue";
+import { ref, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
 import { apiDelete, apiGet, apiPut, apiPost, apiStreamPost } from "../api/client.js";
 import {
@@ -14,6 +14,14 @@ import { cloneValue } from "../utils/clone.js";
 import { debounce } from "../utils/timing.js";
 
 export function useInterviewApp() {
+  const firstReplySeconds = ref(null);
+  let waitInterval;
+  // 收到本轮首段正文、请求结束或页面卸载时释放计时器。
+  function finishFirstReplyWait() {
+    clearInterval(waitInterval);
+    firstReplySeconds.value = null;
+  }
+
   // 这是前端最核心的业务编排层。
   //
   // 你可以把它理解成：
@@ -66,14 +74,24 @@ export function useInterviewApp() {
     currentRunId,
   } = storeToRefs(appStore);
 
-  // 历史记录列表切换时不需要每次都立刻请求，先做一次轻量防抖。
+  // 历史面试列表切换时不需要每次都立刻请求，先做一次轻量防抖。
   const debouncedHistoryLoader = debounce(() => {
     loadHistoryRecordsImmediate();
   }, 260);
 
+  // 浏览器语音合成是全局单例，停止、结束面试时必须主动打断，
+  // 否则面试已经中断，数字面试官还在继续播报上一条问题。
+  const cancelSpeech = () => {
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  };
+
   onBeforeUnmount(() => {
-    // 页面销毁前，如果还在流式回复，就主动中断。
+    finishFirstReplyWait();
+    // 页面销毁前，如果还在流式回复或播报，就主动中断。
     typingState.value?.controller?.abort();
+    cancelSpeech();
   });
 
   async function bootstrap() {
@@ -198,6 +216,7 @@ export function useInterviewApp() {
     // 退出登录需要两步：
     // 1. 后端删除 session 并清 Cookie
     // 2. 前端清空 Pinia 中的用户、会话和历史状态
+    cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.LOGOUT);
     appStore.setErrorMessage("");
     try {
@@ -326,6 +345,10 @@ export function useInterviewApp() {
     if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
     }
+    // 重新开始面试时，清掉上一轮残留的播报、输入内容和 Agent 事件。
+    cancelSpeech();
+    appStore.setInterviewInput("");
+    appStore.beginAgentRun("");
     appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_START);
     appStore.setErrorMessage("");
     appStore.setProgressMessage(
@@ -354,6 +377,8 @@ export function useInterviewApp() {
     if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
     }
+    // 结束面试后不应继续播报最后一条问题。
+    cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_END);
     appStore.setErrorMessage("");
     try {
@@ -370,6 +395,7 @@ export function useInterviewApp() {
     if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
     }
+    cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.REPORT);
     appStore.setErrorMessage("");
     appStore.setProgressMessage("正在整理面试记录...");
@@ -778,6 +804,12 @@ export function useInterviewApp() {
      * 它把“后端持续 yield 数据”转换成“Vue 页面逐字/逐段更新”。
      */
     const controller = new AbortController();
+    finishFirstReplyWait();
+    const startedAt = performance.now();
+    firstReplySeconds.value = 0;
+    waitInterval = setInterval(() => {
+      firstReplySeconds.value = Math.floor((performance.now() - startedAt) / 1000);
+    }, 1000);
     let partialText = "";
     currentRunId.value = "";
     appStore.setTypingState({ historyKey, messageIndex: assistantIndex, controller });
@@ -824,11 +856,16 @@ export function useInterviewApp() {
         throw new Error("流式连接提前结束，正在尝试恢复本轮结果。");
       }
     } catch (error) {
+      finishFirstReplyWait();
       if (error?.name === "AbortError") {
         // 用户点击“停止”会触发 AbortController.abort()，fetch 抛 AbortError。
         // 这不是系统崩溃，而是用户主动中断，所以标记为 interrupted。
-        const interruptedText = partialText ? `${partialText}${UI_TEXT.INTERRUPTED_SUFFIX}` : previousReply || abortedMessage;
-        appStore.updateHistoryMessage(historyKey, assistantIndex, interruptedText, MESSAGE_STATUS.INTERRUPTED);
+        const currentMessage = candidate.value?.[historyKey]?.[assistantIndex];
+        if (currentMessage?.status !== MESSAGE_STATUS.DONE) {
+          // 停止信号可能比 done 事件晚到，已完成的回复不能又被标成中断。
+          const interruptedText = partialText ? `${partialText}${UI_TEXT.INTERRUPTED_SUFFIX}` : previousReply || abortedMessage;
+          appStore.updateHistoryMessage(historyKey, assistantIndex, interruptedText, MESSAGE_STATUS.INTERRUPTED);
+        }
       } else {
         const recovered = path.includes("/api/interview/")
           ? await recoverCompletedInterviewRun(currentRunId.value)
@@ -850,6 +887,7 @@ export function useInterviewApp() {
         }
       }
     } finally {
+      finishFirstReplyWait();
       appStore.setTypingState(null);
       appStore.setStopRequested(false);
       appStore.setProgressMessage("");
@@ -900,6 +938,7 @@ export function useInterviewApp() {
       }
       if (event.type === "chunk" || event.type === "token") {
         // 模型真正生成的文本增量，追加到当前 assistant 气泡。
+        if (event.content?.trim()) finishFirstReplyWait();
         currentText += event.content || "";
         appStore.updateHistoryMessage(historyKey, assistantIndex, currentText, MESSAGE_STATUS.GENERATING);
         onProgress(currentText);
@@ -940,12 +979,18 @@ export function useInterviewApp() {
   }
 
   async function requestStopTyping() {
+    // 用户点“停止”时，语音播报和流式生成要同时结束。
+    cancelSpeech();
     appStore.setStopRequested(true);
     const controller = typingState.value?.controller;
     let cancellation = null;
     if (currentRunId.value && typingState.value?.historyKey === "interview_history") {
       cancellation = apiPost(`/api/platform/agent-runs/${currentRunId.value}/cancel`, {}).catch((error) => {
-        appStore.setErrorMessage(normalizeErrorMessage(error, "取消后台任务失败，请稍后检查结果。"));
+        // 停止信号常常和生成完成同时到达，此时后台 run 已经结束，不需要提示错误。
+        const message = String(error?.message || "");
+        if (!/不存在|已过期|404/.test(message)) {
+          appStore.setErrorMessage(normalizeErrorMessage(error, "取消后台任务失败，请稍后检查结果。"));
+        }
       });
     }
     controller?.abort();
@@ -1042,6 +1087,7 @@ export function useInterviewApp() {
     // 1. 响应式状态
     // 2. 可以触发的业务动作
     ...storeToRefs(appStore),
+    firstReplySeconds,
     bootstrap,
     refreshBootstrapData,
     refreshRoleOptions,

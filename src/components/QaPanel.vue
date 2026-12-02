@@ -31,10 +31,6 @@
         >
           {{ loadingAction === "qa-clear" ? "清空中..." : "清空问答历史" }}
         </button>
-        <div v-if="isTyping" class="qa-inline-status">
-          <i class="run-pulse running"></i>
-          <span>正在组织回答...</span>
-        </div>
       </div>
       <!-- 生成中时不额外占一行，而是把原来的发送按钮切换成“停止”。 -->
       <form

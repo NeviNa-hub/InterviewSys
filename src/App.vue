@@ -54,12 +54,16 @@
     <div
       v-else
       class="app-shell"
+      :class="{ 'sidebar-collapsed': sidebarCollapsed }"
       :style="{ '--sidebar-width': `${sidebarWidth}px` }"
     >
       <!-- 左侧侧边栏：承载用户信息、知识库导入、项目/会话、模式切换、LangSmith 开关。 -->
       <AppSidebar
+        :collapsed="sidebarCollapsed"
+        @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
         :auth="auth"
         :workspace="workspace"
+        :knowledge-files="knowledgeFiles"
         :langsmith="langsmith"
         :langsmith-status="langsmithStatus"
         :loading-action="loadingAction"
@@ -99,7 +103,13 @@
         <ModeHeader
           :meta="activeModeMeta"
           :weather="weather"
-          :progress-message="mode === QA_MODE ? '' : progressMessage"
+          :progress-message="
+            firstReplySeconds !== null
+              ? `等待 AI 回复 · ${firstReplySeconds} 秒`
+              : mode === QA_MODE
+                ? ''
+                : progressMessage
+          "
         />
 
         <div v-if="errorMessage" class="error-banner">{{ errorMessage }}</div>
@@ -146,6 +156,7 @@
           :loading-action="loadingAction"
           :can-resume="canResumeCurrentReply"
           :can-retry="canRetryCurrentReply"
+          :session-preview="interviewSessionPreview"
           :agent-events="agentEvents"
           :current-citations="currentCitations"
           @update:selectedRole="setSelectedRole"
@@ -163,7 +174,7 @@
           @retry-last="retryInterviewReply"
         />
 
-        <!-- 历史记录模式：查看和恢复历史面试报告。 -->
+        <!-- 历史面试模式：查看和恢复历史面试报告。 -->
         <HistoryView
           v-else
           :records="historyRecords"
@@ -232,6 +243,7 @@ const {
   activeModeMeta,
   weather,
   progressMessage,
+  firstReplySeconds,
   candidate,
   qaInput,
   isTyping,
@@ -239,6 +251,7 @@ const {
   canRetryCurrentReply,
   interviewInput,
   selectedRole,
+  knowledgeFiles,
   resumeFile,
   selectedHistoryRecord,
   agentEvents,
@@ -262,6 +275,9 @@ const conversationCount = computed(() =>
     0,
   ),
 );
+const sidebarCollapsed = ref(false);
+// 只有“恢复历史面试”这类显式操作才强制展示已结束的面试会话，普通切换页面重新进入时展示配置页。
+const interviewSessionPreview = ref(false);
 const sidebarWidth = ref(
   typeof window !== "undefined"
     ? Number(window.localStorage.getItem("interview-sidebar-width")) || 268
@@ -319,6 +335,8 @@ function syncModeFromRoute() {
 // 切换模式时不仅要改路由，也要把当前会话 preferred_mode 同步给后端，方便下次恢复。
 async function openMode(targetMode) {
   if (isTyping.value || loadingAction.value) return;
+  // 普通进入任何工作台模式都不再强制展示已结束的面试会话。
+  interviewSessionPreview.value = false;
   if (targetMode === INTERVIEW_MODE) {
     await refreshRoleOptions({ silent: true });
   }
@@ -451,6 +469,8 @@ async function handleOpenHistoryRecord(recordId) {
 // 恢复成功后同步地址，刷新页面时仍停留在面试模式。
 async function handleRestoreHistoryRecord(recordId) {
   if (await app.restoreHistoryRecord(recordId)) {
+    // 恢复历史面试是显式查看已结束的面试，需要保留面试会话视图。
+    interviewSessionPreview.value = true;
     await router.push(`/workspace/${INTERVIEW_MODE}`);
   }
 }
@@ -495,6 +515,10 @@ watch(
       return;
     }
     syncModeFromRoute();
+    // 离开面试页面后，下一次进入应回到正常的配置/进行中判断。
+    if (route.params.mode !== INTERVIEW_MODE) {
+      interviewSessionPreview.value = false;
+    }
   },
   { immediate: true },
 );
