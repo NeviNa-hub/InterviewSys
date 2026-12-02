@@ -265,6 +265,11 @@ export function useInterviewApp() {
     }
   }
 
+  /**
+   * 上传当前待选简历，默认仅覆盖当前会话，也可同步为项目默认简历。
+   * @param {Object} [options={}] 上传选项，包含 silent 和 saveAsDefault
+   * @returns {Promise<Object|undefined>} 更新后的候选人状态
+   */
   async function uploadResume(options = {}) {
     if (!resumeFile.value || !candidate.value) {
       return;
@@ -277,8 +282,10 @@ export function useInterviewApp() {
       // 字段名 file 要和 FastAPI 接口参数名保持一致。
       // 后端通过 UploadFile 接收这个文件，再解析简历文本。
       formData.append("file", resumeFile.value);
+      formData.append("save_as_default", options.saveAsDefault ? "true" : "false");
       const result = await apiPost("/api/resume/upload", formData);
       candidate.value = result.candidate;
+      if (result.workspace) appStore.setWorkspace(result.workspace);
       appStore.setResumeFile(null);
       return result.candidate;
     } catch (error) {
@@ -292,15 +299,21 @@ export function useInterviewApp() {
     }
   }
 
-  async function clearResume() {
+  /**
+   * 清除项目默认简历，或移除当前会话覆盖并恢复继承项目默认简历。
+   * @param {string} [scope=conversation] 清除范围：project 或 conversation
+   * @returns {Promise<void>}
+   */
+  async function clearResume(scope = "conversation") {
     if (!candidate.value) {
       return;
     }
     appStore.setLoadingAction(LOADING_ACTIONS.RESUME_CLEAR);
     appStore.setErrorMessage("");
     try {
-      const result = await apiPost("/api/resume/clear", {});
+      const result = await apiPost("/api/resume/clear", { scope });
       candidate.value = result.candidate;
+      if (result.workspace) appStore.setWorkspace(result.workspace);
       appStore.setResumeFile(null);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.RESUME_CLEAR));
@@ -340,7 +353,12 @@ export function useInterviewApp() {
     }
   }
 
-  async function startInterview() {
+  /**
+   * 启动本轮面试，并在有待上传文件时先按用户选择保存简历。
+   * @param {Object} [options={}] 启动选项，saveAsDefault 控制是否设为项目默认简历
+   * @returns {Promise<void>}
+   */
+  async function startInterview(options = {}) {
     await ensureCandidateReady();
     if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
@@ -351,15 +369,14 @@ export function useInterviewApp() {
     appStore.beginAgentRun("");
     appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_START);
     appStore.setErrorMessage("");
-    appStore.setProgressMessage(
-      resumeFile.value || candidate.value.resume_text ? "正在分析简历..." : "正在生成首个问题..."
-    );
+    // 启动阶段的反馈由配置页按钮的“准备中...”承担，
+    // 不在页面标题下额外展示“正在生成首个问题”，避免和已展示的题目冲突。
+    appStore.setProgressMessage("");
     try {
       await refreshRoleOptions({ silent: true });
       if (resumeFile.value) {
-        await uploadResume({ silent: true });
+        await uploadResume({ silent: true, saveAsDefault: options.saveAsDefault });
         appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_START);
-        appStore.setProgressMessage("正在生成首个问题...");
       }
       // 开始面试不是只生成一句话：
       // 后端会初始化 interview_state、结合后台岗位模板/题库、生成首个问题。
@@ -447,11 +464,16 @@ export function useInterviewApp() {
     }
   }
 
-  async function createProject(name) {
+  /**
+   * 创建带岗位信息的岗位空间，失败时保留表单内容并抛出错误。
+   * @param {Object} payload 空间名称、岗位、公司、城市和 JD
+   * @returns {Promise<void>}
+   */
+  async function createProject(payload) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPost("/api/workspace/projects", { name });
+      const data = await apiPost("/api/workspace/projects", payload);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "创建项目失败。"));
@@ -461,11 +483,17 @@ export function useInterviewApp() {
     }
   }
 
-  async function renameProject(projectId, name) {
+  /**
+   * 更新岗位空间名称和岗位信息，失败时保留编辑状态并抛出错误。
+   * @param {string} projectId 项目 ID
+   * @param {Object} payload 空间名称、岗位、公司、城市和 JD
+   * @returns {Promise<void>}
+   */
+  async function renameProject(projectId, payload) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPut(`/api/workspace/projects/${projectId}`, { name });
+      const data = await apiPut(`/api/workspace/projects/${projectId}`, payload);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "重命名项目失败。"));
@@ -551,6 +579,8 @@ export function useInterviewApp() {
     try {
       const data = await apiPost(`/api/workspace/conversations/${conversationId}/activate`, {});
       syncAppPayload(data);
+      // 切换会话后旧会话的生成进度不再适用。
+      appStore.setProgressMessage("");
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "切换会话失败。"));
       throw error;
@@ -1072,6 +1102,8 @@ export function useInterviewApp() {
 
   function setMode(nextMode) {
     appStore.setMode(nextMode);
+    // 切换工作台模式时清理上一步残留的进度提示，避免进入面试页时还显示旧的生成文案。
+    appStore.setProgressMessage("");
   }
 
   function setWorkspace(payload) {

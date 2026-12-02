@@ -184,7 +184,7 @@ export const useAppStore = defineStore("app", {
         ...this.meta,
         role_options: nextOptions,
       };
-      if (nextOptions.length && !nextOptions.includes(this.selectedRole)) {
+      if (nextOptions.length && !this.selectedRole) {
         this.selectedRole = nextOptions[0];
       }
     },
@@ -263,7 +263,15 @@ export const useAppStore = defineStore("app", {
         : "LangSmith 调试当前未开启。";
       this.historyRecords = data.history_records || [];
       this.workspace = data.workspace || { ...DEFAULT_WORKSPACE };
-      this.selectedRole = data.candidate?.interview_state?.target_role || data.meta?.role_options?.[0] || "通用技术岗位";
+      const activeProject = (this.workspace.projects || []).find(
+        (project) => project.id === this.workspace.active_project_id,
+      );
+      const projectRole = activeProject?.role_name;
+      this.selectedRole =
+        (projectRole && projectRole !== "未设置岗位" ? projectRole : "") ||
+        data.candidate?.interview_state?.target_role ||
+        data.meta?.role_options?.[0] ||
+        "通用技术岗位";
       if (!this.auth.authenticated) {
         this.mode = MODES.QA;
       } else if (data.candidate?.conversation_preferred_mode) {

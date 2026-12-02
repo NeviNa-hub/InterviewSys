@@ -58,8 +58,8 @@ export const apiGet = (path) => {
   return request.get(path);
 };
 
-export const apiPost = (path, data) => {
-  return request.post(path, data);
+export const apiPost = (path, data, config) => {
+  return request.post(path, data, config);
 };
 
 export const apiPut = (path, data) => {

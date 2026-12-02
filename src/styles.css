@@ -5099,3 +5099,52 @@ button:disabled {
     gap: 8px;
   }
 }
+
+/* 岗位空间：项目卡片补充岗位、最近得分和完整岗位信息表单。 */
+.sidebar .workspace-project-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sidebar .workspace-project-form-grid .text-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.sidebar .workspace-jd-input {
+  min-height: 66px;
+  box-sizing: border-box;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.sidebar .workspace-project-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 6px 3px 28px;
+  color: #777;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.sidebar .workspace-project-role {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sidebar .workspace-project-score {
+  flex: none;
+  color: #333;
+  font-weight: 700;
+}
+
+.sidebar .workspace-project-score.is-empty {
+  color: #aaa;
+  font-weight: 400;
+}

@@ -107,30 +107,7 @@
         </button>
         <div v-show="expandedSections.knowledge" class="sidebar-section-body">
           <!-- 原生文件控件的样式无法完全统一，这里隐藏 input，用 label 呈现选择结果。 -->
-          <label
-            :class="[
-              'sidebar-file-picker',
-              knowledgeFiles.length ? 'has-files' : '',
-            ]"
-          >
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.txt,.md,.docx"
-              @change="handleKnowledgeFilesChange"
-            />
-            <span class="sidebar-file-picker-action">选择文件</span>
-            <span class="sidebar-file-picker-name">
-              {{ knowledgeFileSummary }}
-            </span>
-          </label>
-          <button
-            class="sidebar-action-button full"
-            :disabled="loadingAction === 'knowledge' || !knowledgeFiles.length"
-            @click="emit('import-knowledge')"
-          >
-            {{ loadingAction === "knowledge" ? "导入中..." : "导入知识库" }}
-          </button>
+          <KnowledgeLibrary />
         </div>
       </section>
 
@@ -146,7 +123,7 @@
               :aria-expanded="expandedSections.workspace"
               @click="toggleSection('workspace')"
             >
-              <span>项目空间</span>
+              <span>岗位空间</span>
               <ArrowRight class="section-chevron" aria-hidden="true" />
             </button>
             <div class="sidebar-create-menu">
@@ -189,6 +166,7 @@
             :create-project-key="workspaceCreateKey"
             :create-conversation-key="workspaceConversationCreateKey"
             :projects="workspace.projects"
+            :role-options="roleOptions"
             :active-project-id="workspace.active_project_id"
             :active-conversation-id="workspace.active_conversation_id"
             @create-project="forwardCreateProject"
@@ -314,6 +292,7 @@
 </template>
 
 <script setup>
+import KnowledgeLibrary from "./KnowledgeLibrary.vue";
 import { computed, reactive, ref } from "vue";
 import {
   ArrowRight,
@@ -335,6 +314,8 @@ const props = defineProps({
   workspace: { type: Object, required: true },
   // 待导入的知识库文件，用于在侧栏展示选择结果，由父组件维护。
   knowledgeFiles: { type: Array, default: () => [] },
+  // 岗位空间表单的可选目标岗位，由后端岗位配置统一下发。
+  roleOptions: { type: Array, default: () => [] },
   langsmith: { type: Object, required: true },
   langsmithStatus: { type: String, default: "" },
   loadingAction: { type: String, default: "" },
@@ -411,12 +392,25 @@ function toggleSection(key) {
 
 // forward 函数只是事件转发：子组件 WorkspaceExplorer 抛事件，本组件再继续抛给 App.vue。
 // 这样可以保持组件层级清晰，不让深层组件直接知道全局业务逻辑。
-function forwardRenameProject(projectId, name, done) {
-  emit("rename-project", projectId, name, done);
+/**
+ * 转发岗位空间编辑事件及完整岗位信息。
+ * @param {string} projectId 项目 ID
+ * @param {Object} payload 空间名称与岗位信息
+ * @param {(success: boolean) => void} done 更新结果回调
+ * @returns {void}
+ */
+function forwardRenameProject(projectId, payload, done) {
+  emit("rename-project", projectId, payload, done);
 }
 
-function forwardCreateProject(name, done) {
-  emit("create-project", name, done);
+/**
+ * 转发岗位空间创建事件及完整岗位信息。
+ * @param {Object} payload 空间名称与岗位信息
+ * @param {(success: boolean) => void} done 创建结果回调
+ * @returns {void}
+ */
+function forwardCreateProject(payload, done) {
+  emit("create-project", payload, done);
 }
 
 function forwardCreateConversation(projectId, name, done) {

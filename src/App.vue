@@ -64,6 +64,7 @@
         :auth="auth"
         :workspace="workspace"
         :knowledge-files="knowledgeFiles"
+        :role-options="meta.role_options"
         :langsmith="langsmith"
         :langsmith-status="langsmithStatus"
         :loading-action="loadingAction"
@@ -380,9 +381,15 @@ async function handleGuideChoose(targetMode) {
   await openMode(targetMode);
 }
 
-async function handleCreateProject(name, done) {
+/**
+ * 创建岗位空间，并通过回调通知表单是否成功。
+ * @param {Object} payload 空间名称与岗位信息
+ * @param {(success: boolean) => void} done 创建结果回调
+ * @returns {Promise<void>}
+ */
+async function handleCreateProject(payload, done) {
   try {
-    await app.createProject(name);
+    await app.createProject(payload);
     done(true);
     if (route.name === "landing") {
       await openMode(QA_MODE);
@@ -397,9 +404,16 @@ async function handleActivateProject(projectId) {
   await router.push(`/workspace/${app.mode.value}`);
 }
 
-async function handleRenameProject(projectId, name, done) {
+/**
+ * 更新岗位空间，并保留编辑表单的成败状态。
+ * @param {string} projectId 项目 ID
+ * @param {Object} payload 空间名称与岗位信息
+ * @param {(success: boolean) => void} done 更新结果回调
+ * @returns {Promise<void>}
+ */
+async function handleRenameProject(projectId, payload, done) {
   try {
-    await app.renameProject(projectId, name);
+    await app.renameProject(projectId, payload);
     done(true);
   } catch {
     done(false);

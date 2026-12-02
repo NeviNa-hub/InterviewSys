@@ -6,21 +6,45 @@
       class="workspace-inline-form"
       @submit.prevent="submitProject"
     >
-      <!-- v-model.trim 是很典型的 Vue 表单写法：
-           v-model 做双向绑定，.trim 会自动去掉首尾空格。 -->
+      <!-- v-model.trim 做双向绑定，并自动去掉文本首尾空格。 -->
       <input
         v-model.trim="projectName"
         class="text-input"
-        placeholder="请输入项目名称"
+        aria-label="岗位空间名称"
+        placeholder="空间名称，例如：阿里前端面试"
+      />
+      <select v-model="projectRole" class="text-input" aria-label="目标岗位">
+        <option value="">暂不设置岗位</option>
+        <option v-for="role in roleChoices" :key="role" :value="role">
+          {{ role }}
+        </option>
+      </select>
+      <div class="workspace-project-form-grid">
+        <input
+          v-model.trim="projectCompany"
+          class="text-input"
+          aria-label="目标公司"
+          placeholder="目标公司（可选）"
+        />
+        <input
+          v-model.trim="projectCity"
+          class="text-input"
+          aria-label="工作城市"
+          placeholder="工作城市（可选）"
+        />
+      </div>
+      <textarea
+        v-model.trim="projectJd"
+        class="text-input workspace-jd-input"
+        rows="3"
+        aria-label="岗位 JD"
+        placeholder="岗位 JD / 职责要求（可选）"
       />
       <div class="workspace-inline-actions">
         <button
           class="ghost-button compact-button"
           type="button"
-          @click="
-            showProjectForm = false;
-            projectName = '';
-          "
+          @click="cancelProjectCreate"
         >
           取消
         </button>
@@ -37,21 +61,20 @@
     <!-- 有项目后，按“项目 -> 会话”的树形结构展示。 -->
     <div class="workspace-tree">
       <div v-if="!visibleProjects.length" class="mini-empty-card">
-        暂无项目，创建项目后即可开始会话。
+        暂无岗位空间，创建项目后即可开始会话。
       </div>
       <article
         v-for="project in visibleProjects"
         :key="project.id"
         :class="[
           'workspace-project-card',
-          { 'ungrouped-conversations': project.id === defaultGroupId },
           activeProjectId === project.id ? 'active' : '',
           hoveredProjectId === project.id ? 'hovering' : '',
         ]"
         @mouseenter="hoveredProjectId = project.id"
         @mouseleave="hoveredProjectId = ''"
       >
-        <div v-if="project.id !== defaultGroupId" class="workspace-item-row">
+        <div class="workspace-item-row">
           <!-- 项目折叠按钮：展开时向下箭头，收起时向右箭头。 -->
           <button
             class="workspace-project-toggle"
@@ -97,8 +120,8 @@
             </button>
             <button
               class="icon-tool-button"
-              title="重命名项目"
-              aria-label="重命名项目"
+              title="编辑岗位空间"
+              aria-label="编辑岗位空间"
               @click="beginEditProject(project)"
             >
               <EditPen />
@@ -114,6 +137,23 @@
           </div>
         </div>
 
+        <div class="workspace-project-summary">
+          <span class="workspace-project-role">
+            {{ project.role_name || "未设置岗位" }}
+          </span>
+          <span
+            :class="[
+              'workspace-project-score',
+              project.latest_score === null ||
+              project.latest_score === undefined
+                ? 'is-empty'
+                : '',
+            ]"
+          >
+            {{ formatProjectScore(project.latest_score) }}
+          </span>
+        </div>
+
         <form
           v-if="editingProjectId === project.id"
           class="workspace-inline-form compact"
@@ -122,7 +162,39 @@
           <input
             v-model.trim="editingProjectName"
             class="text-input"
-            placeholder="输入新的项目名称"
+            aria-label="岗位空间名称"
+            placeholder="输入岗位空间名称"
+          />
+          <select
+            v-model="editingProjectRole"
+            class="text-input"
+            aria-label="目标岗位"
+          >
+            <option value="">暂不设置岗位</option>
+            <option v-for="role in roleChoices" :key="role" :value="role">
+              {{ role }}
+            </option>
+          </select>
+          <div class="workspace-project-form-grid">
+            <input
+              v-model.trim="editingProjectCompany"
+              class="text-input"
+              aria-label="目标公司"
+              placeholder="目标公司（可选）"
+            />
+            <input
+              v-model.trim="editingProjectCity"
+              class="text-input"
+              aria-label="工作城市"
+              placeholder="工作城市（可选）"
+            />
+          </div>
+          <textarea
+            v-model.trim="editingProjectJd"
+            class="text-input workspace-jd-input"
+            rows="3"
+            aria-label="岗位 JD"
+            placeholder="岗位 JD / 职责要求（可选）"
           />
           <div class="workspace-inline-actions">
             <button
@@ -138,10 +210,7 @@
           </div>
         </form>
 
-        <div
-          v-show="project.id === defaultGroupId || isProjectOpen(project)"
-          class="workspace-conversations"
-        >
+        <div v-show="isProjectOpen(project)" class="workspace-conversations">
           <form
             v-if="showConversationFormFor === project.id"
             class="workspace-inline-form compact"
@@ -285,6 +354,8 @@ import {
 const props = defineProps({
   // projects 来自后端工作区数据，结构是 project.conversations。
   projects: { type: Array, default: () => [] },
+  // 可选目标岗位；自定义历史岗位也会由 roleChoices 自动保留。
+  roleOptions: { type: Array, default: () => [] },
   activeProjectId: { type: String, default: "" },
   activeConversationId: { type: String, default: "" },
   // 父组件通过改变 key 来触发本组件打开“新建项目/新建会话”表单。
@@ -309,21 +380,23 @@ const emit = defineEmits([
 // ref 常用于字符串、布尔值、数字这类简单状态；模板里会自动解包，不需要 .value。
 const showProjectForm = ref(false);
 const projectName = ref("");
+const projectRole = ref("");
+const projectCompany = ref("");
+const projectCity = ref("");
+const projectJd = ref("");
 const showConversationFormFor = ref("");
 const conversationName = ref("");
 const editingProjectId = ref("");
 const editingProjectName = ref("");
+const editingProjectRole = ref("");
+const editingProjectCompany = ref("");
+const editingProjectCity = ref("");
+const editingProjectJd = ref("");
 const editingConversationId = ref("");
 const editingConversationName = ref("");
 const hoveredProjectId = ref("");
 const hoveredConversationId = ref("");
 const openedProjectIds = ref({});
-
-// 旧工作区没有默认项目标记；只扁平展示初始位置且仍沿用默认名称的项目。
-const defaultGroupId = computed(() => {
-  const first = props.projects[0];
-  return first?.name === "默认项目" ? first.id : null;
-});
 
 const visibleProjects = computed(() =>
   [...props.projects]
@@ -339,6 +412,40 @@ const visibleProjects = computed(() =>
       ),
     })),
 );
+
+const roleChoices = computed(() => [
+  ...new Set(
+    [...props.roleOptions, projectRole.value, editingProjectRole.value].filter(
+      (role) => role && role !== "未设置岗位",
+    ),
+  ),
+]);
+
+// 重置新建表单，并把首个可选岗位作为新空间的初始目标。
+const resetProjectForm = () => {
+  projectName.value = "";
+  projectRole.value = props.roleOptions[0] || "";
+  projectCompany.value = "";
+  projectCity.value = "";
+  projectJd.value = "";
+};
+
+// 取消创建并清空本次未提交的岗位信息。
+const cancelProjectCreate = () => {
+  resetProjectForm();
+  showProjectForm.value = false;
+};
+
+/**
+ * 格式化项目卡片上的最近得分。
+ * @param {number|null|undefined} score 最近一场已结束面试的得分
+ * @returns {string} 侧栏展示文案
+ */
+const formatProjectScore = (score) => {
+  return score === null || score === undefined
+    ? "暂无得分"
+    : `最近 ${score} 分`;
+};
 
 watch(
   () => [props.projects, props.activeProjectId],
@@ -362,6 +469,7 @@ watch(
   (value, oldValue) => {
     // 父组件点击“新建项目”后 key 会变化，本组件 watch 到变化就打开表单。
     if (value !== oldValue) {
+      resetProjectForm();
       showProjectForm.value = true;
     }
   },
@@ -402,34 +510,74 @@ function toggleProjectOpen(project) {
   };
 }
 
-function submitProject() {
-  // 简单校验：项目名为空时不提交。真正的创建由父组件调用后端接口。
+// 校验并提交完整岗位空间表单，真正的创建由父组件调用后端接口。
+const submitProject = () => {
   if (!projectName.value) return;
-  emit("create-project", projectName.value, (success) => {
-    if (success) {
-      projectName.value = "";
-      showProjectForm.value = false;
-    }
-  });
-}
+  emit(
+    "create-project",
+    {
+      name: projectName.value,
+      role_name: projectRole.value,
+      company: projectCompany.value,
+      city: projectCity.value,
+      jd_text: projectJd.value,
+    },
+    (success) => {
+      if (success) {
+        resetProjectForm();
+        showProjectForm.value = false;
+      }
+    },
+  );
+};
 
-function beginEditProject(project) {
-  // 进入编辑态时，把当前名称拷贝到输入框。
+/**
+ * 进入编辑态并复制当前岗位空间信息，避免直接修改 props。
+ * @param {Object} project 待编辑项目
+ * @returns {void}
+ */
+const beginEditProject = (project) => {
   editingProjectId.value = project.id;
   editingProjectName.value = project.name;
-}
+  editingProjectRole.value =
+    project.role_name === "未设置岗位" ? "" : project.role_name || "";
+  editingProjectCompany.value = project.company || "";
+  editingProjectCity.value = project.city || "";
+  editingProjectJd.value = project.jd_text || "";
+};
 
-function cancelProjectEdit() {
+// 取消编辑并清理未提交的岗位信息。
+const cancelProjectEdit = () => {
   editingProjectId.value = "";
   editingProjectName.value = "";
-}
+  editingProjectRole.value = "";
+  editingProjectCompany.value = "";
+  editingProjectCity.value = "";
+  editingProjectJd.value = "";
+};
 
-function submitProjectRename(projectId) {
+/**
+ * 提交岗位空间名称和岗位信息修改。
+ * @param {string} projectId 项目 ID
+ * @returns {void}
+ */
+const submitProjectRename = (projectId) => {
   if (!editingProjectName.value) return;
-  emit("rename-project", projectId, editingProjectName.value, (success) => {
-    if (success) cancelProjectEdit();
-  });
-}
+  emit(
+    "rename-project",
+    projectId,
+    {
+      name: editingProjectName.value,
+      role_name: editingProjectRole.value,
+      company: editingProjectCompany.value,
+      city: editingProjectCity.value,
+      jd_text: editingProjectJd.value,
+    },
+    (success) => {
+      if (success) cancelProjectEdit();
+    },
+  );
+};
 
 function toggleConversationForm(projectId) {
   showConversationFormFor.value =

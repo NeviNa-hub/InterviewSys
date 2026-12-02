@@ -2,8 +2,19 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as pause } from "node:timers/promises";
 
 const conversation = (name = "新会话") => ({ id: randomUUID(), name, preferred_mode: "qa" });
-const project = (name = "面试准备") => ({ id: randomUUID(), name, conversations: [conversation()] });
-const candidate = () => ({ qa_history: [], interview_history: [], interview_state: {}, conversation_preferred_mode: "qa" });
+const project = (name = "面试准备", details = {}) => ({
+  id: randomUUID(),
+  name,
+  role_name: details.role_name || "未设置岗位",
+  company: details.company || "",
+  city: details.city || "",
+  jd_text: details.jd_text || "",
+  resume_text: "",
+  resume_filename: "",
+  latest_score: null,
+  conversations: [conversation()],
+});
+const candidate = () => ({ qa_history: [], interview_history: [], interview_state: {}, resume_source: "project", conversation_preferred_mode: "qa" });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 function newSession() {
@@ -25,7 +36,7 @@ function editWorkspace(w, method, path, data) {
   };
   if (kind === "onboarding") { w.onboarding_completed = data.completed; return; }
   if (kind === "projects" && !id) {
-    const p = project(data.name); projects.push(p); pick(p); return;
+    const p = project(data.name, data); projects.push(p); pick(p); return;
   }
   const p = projects.find(item => kind === "projects" ? item.id === id : item.conversations.some(c => c.id === id));
   if (!p) fail(404, "项目或会话不存在");
@@ -35,7 +46,15 @@ function editWorkspace(w, method, path, data) {
   } else if (action === "activate") pick(p, kind === "projects" ? undefined : item);
   else if (action === "pin") item.pinned = !item.pinned;
   else if (action === "mode") item.preferred_mode = data.preferred_mode;
-  else if (method === "PUT") item.name = data.name;
+  else if (method === "PUT") {
+    item.name = data.name;
+    if (kind === "projects") {
+      ["role_name", "company", "city", "jd_text"].forEach(key => {
+        if (data[key] !== undefined) item[key] = data[key];
+      });
+      item.role_name ||= "未设置岗位";
+    }
+  }
   else if (method === "DELETE") {
     const list = kind === "projects" ? projects : p.conversations;
     list.splice(list.indexOf(item), 1);
@@ -56,7 +75,12 @@ async function readBody(req) {
   const bytes = Buffer.concat(chunks);
   if (req.headers["content-type"]?.includes("multipart/form-data")) {
     const form = await new Response(bytes, { headers: { "Content-Type": req.headers["content-type"] } }).formData();
-    return { names: [...form.values()].filter(v => typeof v.name === "string").map(v => v.name) };
+    const files = [...form.values()].filter(v => typeof v.name === "string");
+    return {
+      names: files.map(v => v.name),
+      files,
+      save_as_default: form.get("save_as_default") === "true",
+    };
   }
   return bytes.length ? JSON.parse(bytes.toString()) : {};
 }
@@ -64,8 +88,19 @@ async function readBody(req) {
 async function dispatch(path, method, data, s, res) {
   const w = s.workspace;
   const current = () => {
+    const p = w.projects.find(item => item.id === w.active_project_id);
     const c = s.candidates[w.active_conversation_id] ??= candidate();
     c.conversation_preferred_mode = w.projects.flatMap(p => p.conversations).find(v => v.id === w.active_conversation_id)?.preferred_mode || "qa";
+    c.resume_source ||= "project";
+    if (c.resume_source !== "conversation") {
+      c.resume_text = p?.resume_text || "";
+      c.resume_filename = p?.resume_filename || "";
+    }
+    c.project_role_name = p?.role_name || "未设置岗位";
+    c.project_company = p?.company || "";
+    c.project_city = p?.city || "";
+    c.project_jd_text = p?.jd_text || "";
+    c.project_resume_filename = p?.resume_filename || "";
     return c;
   };
   const bootstrap = () => ({ auth: { authenticated: !!s.user, user: s.user }, workspace: w, candidate: s.user ? current() : null, history_records: s.records, meta: { role_options: s.roles, qa: {}, interview: {}, history: {} }, langsmith: s.tracing });
@@ -81,18 +116,73 @@ async function dispatch(path, method, data, s, res) {
   if (path === "roles") return { role_options: s.roles };
   if (path === "candidate/load") return bootstrap();
   if (path === "langsmith/config") return s.tracing = { enabled: data.enabled, project: data.project, status_message: "已更新演示配置" };
-  if (path === "knowledge/import") {
-    data.names.forEach(name => s.configuration.documents.push({ id: randomUUID(), filename: name }));
-    return { count: data.names.length, names: data.names };
+  if (path.startsWith("knowledge/")) {
+    s.library ??= {folders: [{id: 0, name: "默认文件夹"}], files: []};
+    const lib = s.library;
+    if (path === "knowledge/library") return {folders: lib.folders, files: lib.files.map(({id,name,folder})=>({id,name,folder}))};
+    if (path === "knowledge/folders") {
+      const folder = {id: Math.max(...lib.folders.map(f => f.id)) + 1, name: data.name};
+      lib.folders.push(folder);
+      return folder;
+    }
+    if (method === "DELETE" && path.startsWith("knowledge/folders/")) {
+      const key = Number(path.split("/")[2]);
+      if (!key || !lib.folders.some(f => f.id === key)) fail(404, "文件夹不存在");
+      if (lib.files.some(f => f.folder === key)) fail(409, "请先删除文件夹内的文件");
+      lib.folders = lib.folders.filter(f => f.id !== key);
+      return {deleted:true};
+    }
+    if (path === "knowledge/import") {
+      for (const file of data.files) lib.files.push({id: randomUUID(), name:file.name, folder:Number(data.folder || 0), file});
+      return {count:data.files.length, names:data.names};
+    }
+    const item = lib.files.find(f => f.id === path.split("/")[2]);
+    if (!item) fail(404, "文件不存在");
+    if (method === "DELETE") {lib.files.splice(lib.files.indexOf(item),1);return {deleted:true};}
+    if (path.endsWith("/download")) {
+      res.writeHead(200, {"Content-Type":"application/octet-stream","Content-Disposition":"attachment; filename*=UTF-8''"+encodeURIComponent(item.name)});
+      res.end(Buffer.from(await item.file.arrayBuffer()));
+      return;
+    }
+    return {name:item.name, text:/\.(txt|md)$/i.test(item.name) ? await item.file.text() : "请下载原文件查看。"};
   }
-  if (path.startsWith("resume/")) {
-    c.resume_filename = data.names?.[0] || ""; c.resume_text = c.resume_filename ? "模拟简历" : "";
+  if (path === "resume/upload") {
+    const p = w.projects.find(item => item.id === w.active_project_id);
+    c.resume_filename = data.names?.[0] || "";
+    c.resume_text = c.resume_filename ? "模拟简历" : "";
+    c.resume_source = data.save_as_default ? "project" : "conversation";
+    if (data.save_as_default) {
+      p.resume_filename = c.resume_filename;
+      p.resume_text = c.resume_text;
+    }
+    return bootstrap();
+  } else if (path === "resume/clear") {
+    const p = w.projects.find(item => item.id === w.active_project_id);
+    if (data.scope === "project") {
+      p.resume_filename = ""; p.resume_text = "";
+      if (c.resume_source !== "conversation") {
+        c.resume_filename = ""; c.resume_text = "";
+      }
+    } else {
+      c.resume_source = "project";
+      c.resume_filename = p.resume_filename || "";
+      c.resume_text = p.resume_text || "";
+    }
+    return bootstrap();
   } else if (path === "qa/clear") c.qa_history = [];
   else if (path === "interview/start") {
-    Object.assign(c, { interview_started: true, interview_finished: false, interview_state: { target_role: data.role }, interview_report: "", interview_report_file: "", interview_history: [{ role: "assistant", content: "请结合你的项目，介绍一次技术选型。" }] });
-  } else if (path === "interview/end") { c.interview_finished = true; c.interview_score = 80; }
+    const p = w.projects.find(item => item.id === w.active_project_id);
+    const role = data.role || (p.role_name === "未设置岗位" ? "通用技术岗位" : p.role_name);
+    p.role_name = role;
+    c.project_role_name = role;
+    Object.assign(c, { interview_started: true, interview_finished: false, interview_state: { target_role: role, resume_text: c.resume_text || "", resume_filename: c.resume_filename || "", resume_source: c.resume_source, project_profile: { role_name: role, company: p.company, city: p.city, jd_text: p.jd_text } }, interview_report: "", interview_report_file: "", interview_history: [{ role: "assistant", content: "请结合你的项目，介绍一次技术选型。" }] });
+  } else if (path === "interview/end") {
+    c.interview_finished = true; c.interview_score = 80;
+    w.projects.find(item => item.id === w.active_project_id).latest_score = 80;
+  }
   else if (path === "interview/report") {
     c.interview_report = "模拟面试报告：建议补充方案对比、指标和复盘。"; c.interview_report_file = "demo.md"; c.interview_score = 80;
+    w.projects.find(item => item.id === w.active_project_id).latest_score = 80;
     s.records.unshift({ id: randomUUID(), role_name: c.interview_state.target_role, score: 80, created_at: new Date().toISOString(), report_file: c.interview_report_file, report_text: c.interview_report, history: structuredClone(c.interview_history), snapshot: structuredClone(c) });
   } else if (path.endsWith("/download")) {
     const text = path.startsWith("history/") ? s.records.find(r => r.id === path.split("/")[2])?.report_text : c.interview_report;
@@ -103,7 +193,10 @@ async function dispatch(path, method, data, s, res) {
     if (!id) return { records: s.records };
     const record = s.records.find(r => r.id === id);
     if (!record) fail(404, "记录不存在");
-    if (action === "restore") Object.assign(c, structuredClone(record.snapshot));
+    if (action === "restore") {
+      Object.assign(c, structuredClone(record.snapshot));
+      c.resume_source = "conversation";
+    }
     else return { record };
   } else if (path.endsWith("/stream")) {
     const qa = path.startsWith("qa/");
@@ -156,7 +249,7 @@ export function demoMiddleware() {
       res.setHeader("Set-Cookie", "interview_demo=" + id + "; Path=/; HttpOnly; SameSite=Lax");
     }
     try {
-      const result = await dispatch(url.pathname.slice(5), req.method, await readBody(req), sessions.get(id), res);
+      const result = await dispatch(url.pathname.slice(5), req.method, {...await readBody(req), folder:url.searchParams.get("folder")}, sessions.get(id), res);
       if (!res.writableEnded && !res.destroyed) { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(result)); }
     } catch (error) {
       if (res.headersSent) return res.end();

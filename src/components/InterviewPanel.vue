@@ -12,7 +12,7 @@
           <div class="config-item">
             <label for="interview-role">目标岗位</label>
             <select id="interview-role" class="text-input" :value="selectedRole" @change="emit('update:selectedRole', $event.target.value)">
-              <option v-for="role in roleOptions" :key="role" :value="role">{{ role }}</option>
+              <option v-for="role in roleChoices" :key="role" :value="role">{{ role }}</option>
             </select>
           </div>
 
@@ -27,11 +27,31 @@
             />
             <div class="config-file-meta">
               <span v-if="resumeFile">待上传：{{ resumeFile.name }}</span>
-              <span v-else-if="candidate && candidate.resume_filename">当前简历：{{ candidate.resume_filename }}</span>
+              <span v-else-if="candidate && candidate.resume_filename">
+                {{ resumeSourceLabel }}：{{ candidate.resume_filename }}
+              </span>
               <span v-else>未选择简历，本轮将按岗位通用能力进行面试。</span>
             </div>
-            <div v-if="candidate && candidate.resume_filename" class="config-actions">
-              <button class="text-button" :disabled="loadingAction === 'resume-clear'" @click="emit('clear-resume')">清除当前简历</button>
+            <label v-if="resumeFile" class="resume-default-option">
+              <input
+                v-model="saveResumeAsDefault"
+                type="checkbox"
+                :disabled="Boolean(loadingAction) || isTyping"
+              />
+              <span>同时设为项目默认简历</span>
+            </label>
+            <div v-if="resumeFile" class="resume-scope-tip">
+              不勾选则仅覆盖当前会话，其他会话仍使用项目默认简历。
+            </div>
+            <div v-if="!resumeFile && candidate && candidate.resume_filename" class="config-actions">
+              <button
+                class="text-button"
+                type="button"
+                :disabled="loadingAction === 'resume-clear'"
+                @click="handleClearResume"
+              >
+                {{ clearResumeLabel }}
+              </button>
             </div>
           </div>
         </div>
@@ -301,9 +321,27 @@ const showSetupPanel = ref(
 );
 const showReportDialog = ref(false);
 const digitalEnabled = ref(false);
+const saveResumeAsDefault = ref(false);
 
 const hasInterviewSession = computed(() => Boolean(props.candidate && props.candidate.interview_started));
 const hasResume = computed(() => Boolean(props.resumeFile || props.candidate?.resume_filename || props.candidate?.resume_text));
+const roleChoices = computed(() => [
+  ...new Set(
+    [...props.roleOptions, props.selectedRole, props.candidate?.project_role_name].filter(
+      (role) => role && role !== "未设置岗位",
+    ),
+  ),
+]);
+const resumeSourceLabel = computed(() =>
+  props.candidate?.resume_source === "conversation" ? "会话覆盖" : "项目默认",
+);
+const clearResumeScope = computed(() =>
+  props.candidate?.resume_source === "conversation" ? "conversation" : "project",
+);
+const clearResumeLabel = computed(() => {
+  if (clearResumeScope.value === "project") return "清除项目默认简历";
+  return props.candidate?.project_resume_filename ? "移除覆盖并恢复项目默认" : "清除会话简历";
+});
 const currentRoleLabel = computed(() => props.candidate?.interview_state?.target_role || props.selectedRole || "未设置岗位");
 const interviewPlan = computed(() => props.candidate?.interview_state?.multi_agent?.interview_plan || []);
 const configuredQuestionCount = computed(() => Number(props.candidate?.interview_state?.configured_question_count || 0));
@@ -334,13 +372,14 @@ watch(
   },
 );
 
-// 开始面试失败时回到配置页，避免用户停在无法输入的空工作台上。
+// 启动请求期间停留在配置页，成功后再进入工作台，失败则保留配置页并显示错误。
 watch(
   () => props.loadingAction,
   (nextValue, previousValue) => {
-    if (previousValue === "interview-start" && !nextValue && !hasActiveInterview.value) {
-      showSetupPanel.value = true;
+    if (previousValue !== "interview-start" || nextValue) {
+      return;
     }
+    showSetupPanel.value = !hasActiveInterview.value;
   },
 );
 
@@ -361,11 +400,33 @@ function handleCancelSetup() {
   emit("cancel-setup");
 }
 
-function handleStartInterview() {
-  // 点击后先进入面试工作台；如果启动失败，watch 会根据加载状态把配置页放回来。
-  showSetupPanel.value = false;
-  emit("start-interview");
-}
+// 清除简历时区分项目默认和会话覆盖，项目级操作需要二次确认。
+const handleClearResume = () => {
+  if (
+    clearResumeScope.value === "project" &&
+    !window.confirm("确认清除项目默认简历吗？继承该简历的其他会话也将不再使用它。")
+  ) {
+    return;
+  }
+  emit("clear-resume", clearResumeScope.value);
+};
+
+// 开始面试前提交简历保存范围，让“设为项目默认”的勾选传递到业务层。
+const handleStartInterview = () => {
+  // 重新开始会重置当前会话的面试记录和得分，已有回答时必须先确认。
+  const hasAnswer = props.history.some((message) => message.role === "user");
+  if (
+    hasInterviewSession.value &&
+    hasAnswer &&
+    !window.confirm(
+      "重新开始会清空当前会话的面试记录和得分（已生成的历史报告不受影响），确认继续吗？",
+    )
+  ) {
+    return;
+  }
+  // 保持配置页可见，由加载状态 watch 在启动成功后再切换到面试工作台。
+  emit("start-interview", { saveAsDefault: saveResumeAsDefault.value });
+};
 
 function handleVoiceInput(transcript) {
   emit("update:inputValue", transcript);
@@ -425,6 +486,27 @@ function handleVoiceInput(transcript) {
   background: white;
   border: 1px solid #ddd;
   border-radius: 6px;
+}
+.config-item .resume-default-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  color: #333;
+  font-size: .8rem;
+  cursor: pointer;
+}
+.config-item .resume-default-option input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: #171717;
+}
+.resume-scope-tip {
+  margin-top: 6px;
+  color: #666;
+  font-size: .75rem;
+  line-height: 1.5;
 }
 .interview-theme-picker { margin-top: 24px; }
 .interview-theme-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
