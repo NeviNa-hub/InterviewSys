@@ -2,9 +2,27 @@
   <!-- 问答主面板：上面是聊天内容，下面是固定输入区。 -->
   <div class="qa-workspace">
     <section class="conversation-shell">
+      <!-- 没有任何项目时，先引导用户新建项目 -->
+      <div
+        v-if="showWelcome && !candidate?.project_id"
+        class="qa-project-required"
+      >
+        <div class="project-required-card">
+          <span class="setup-eyebrow">请先新建项目</span>
+          <h2>选择一个项目开始问答</h2>
+          <p>
+            问答记录会按项目归类保存。请从左侧侧栏先新建一个项目，然后回到这里提问。
+          </p>
+          <div class="project-required-tip">
+            <div class="tip-step">① 左侧"项目空间" → 点"新建项目"</div>
+            <div class="tip-step">② 填写项目岗位、公司等信息</div>
+            <div class="tip-step">③ 回到这里开始提问</div>
+          </div>
+        </div>
+      </div>
       <!-- 空状态：没有历史消息时展示引导文案。 -->
       <WelcomePanel
-        v-if="showWelcome && !history.length"
+        v-else-if="showWelcome && !history.length"
         :title="meta.empty_title || '欢迎使用问答模式'"
         :lines="meta.empty_description || []"
       />
@@ -44,8 +62,14 @@
         <input
           :value="inputValue"
           class="chat-input"
-          :disabled="isTyping || loadingAction === 'qa-clear'"
-          placeholder="请输入你想咨询的问题"
+          :disabled="
+            isTyping || loadingAction === 'qa-clear' || !candidate?.project_id
+          "
+          :placeholder="
+            candidate?.project_id
+              ? '请输入你想咨询的问题'
+              : '请先在侧栏新建一个项目后再提问'
+          "
           @input="emit('update:inputValue', $event.target.value)"
         />
         <button
@@ -67,6 +91,11 @@ import ChatHistory from "./ChatHistory.vue";
 import WelcomePanel from "./WelcomePanel.vue";
 
 defineProps({
+  // 父组件传入的 candidate 状态，用来判断当前项目/会话是否存在。
+  candidate: {
+    type: Object,
+    default: null,
+  },
   // 父组件传入的聊天历史，格式通常是 [{ role: "user"|"assistant", content: "...", status: "done" }]。
   history: {
     type: Array,

@@ -92,7 +92,9 @@
             @click="toggleProjectOpen(project)"
           >
             <strong class="wp-name">{{ project.name }}</strong>
-            <template v-if="project.role_name && project.role_name !== '未设置岗位'">
+            <template
+              v-if="project.role_name && project.role_name !== '未设置岗位'"
+            >
               <span class="wp-meta wp-role">{{ project.role_name }}</span>
             </template>
             <span
@@ -102,7 +104,11 @@
                 project.latest_score == null ? 'is-empty' : '',
               ]"
             >
-              {{ project.latest_score == null ? "暂无得分" : `${project.latest_score} 分` }}
+              {{
+                project.latest_score == null
+                  ? "暂无得分"
+                  : `${project.latest_score} 分`
+              }}
             </span>
           </button>
           <!-- 档案工具栏：只在悬停或正在新建会话时显示，避免侧边栏过挤。 -->
@@ -504,13 +510,15 @@ function toggleProjectOpen(project) {
  */
 const buildProjectTitle = (project) => {
   const parts = [project.name];
-  const role = project.role_name && project.role_name !== "未设置岗位"
-    ? project.role_name
-    : "";
+  const role =
+    project.role_name && project.role_name !== "未设置岗位"
+      ? project.role_name
+      : "";
   const org = [project.company, project.city].filter(Boolean).join(" · ");
   if (role) parts.push(`岗位：${role}`);
   if (org) parts.push(`地点：${org}`);
-  if (project.latest_score != null) parts.push(`最近得分：${project.latest_score}`);
+  if (project.latest_score != null)
+    parts.push(`最近得分：${project.latest_score}`);
   return parts.join("｜");
 };
 

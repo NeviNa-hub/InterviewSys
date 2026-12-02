@@ -1,5 +1,6 @@
 <template>
   <QaPanel
+    :candidate="candidate"
     :history="history"
     :meta="meta"
     :show-welcome="showWelcome"
@@ -23,6 +24,7 @@
 import QaPanel from "../components/QaPanel.vue";
 
 defineProps({
+  candidate: { type: Object, default: null },
   history: { type: Array, default: () => [] },
   meta: { type: Object, default: () => ({}) },
   showWelcome: { type: Boolean, default: false },
@@ -36,5 +38,12 @@ defineProps({
 });
 
 // View 层本身不写具体业务逻辑，主要承接页面结构和事件透传。
-const emit = defineEmits(["clear-history", "send", "update:inputValue", "stop", "resume-last", "retry-last"]);
+const emit = defineEmits([
+  "clear-history",
+  "send",
+  "update:inputValue",
+  "stop",
+  "resume-last",
+  "retry-last",
+]);
 </script>
