@@ -25,7 +25,8 @@
     </section>
 
     <section v-else-if="showSetupPanel" class="interview-setup-shell">
-      <div class="interview-setup-card interview-settings">
+      <div class="interview-setup-card interview-settings" :aria-busy="isPreparing">
+        <div :inert="isPreparing">
         <div class="config-grid">
           <div class="config-item">
             <label for="interview-role">目标岗位</label>
@@ -151,6 +152,12 @@
                   : "开始本轮面试"
             }}
           </button>
+        </div>
+        </div>
+        <div v-if="isPreparing" class="interview-preparing-mask" role="status" aria-live="polite">
+          <span class="interview-preparing-spinner" aria-hidden="true"></span>
+          <strong>{{ loadingAction === 'resume' ? '正在解析简历…' : '正在准备面试…' }}</strong>
+          <span>正在生成本轮面试内容，请稍候</span>
         </div>
       </div>
     </section>
@@ -448,6 +455,8 @@ const hasActiveInterview = computed(() =>
     props.candidate?.interview_started && !props.candidate?.interview_finished,
   ),
 );
+// 简历上传与首题生成共用配置区域遮罩。
+const isPreparing = computed(() => ["interview-start", "resume"].includes(props.loadingAction));
 const showSetupPanel = ref(
   !(props.sessionPreview && props.candidate?.interview_started) &&
     !hasActiveInterview.value,
@@ -790,8 +799,8 @@ function handleVoiceInput(transcript) {
   display: grid;
   grid-template-columns: minmax(130px, 19%) minmax(0, 1fr);
   column-gap: 24px;
-  row-gap: 12px;
-  padding-block: 30px;
+  row-gap: 6px;
+  padding-block: clamp(10px, 1.8vh, 18px);
   border-bottom: 1px solid #eaeae7;
   margin: 0;
   align-items: start;
@@ -814,7 +823,7 @@ function handleVoiceInput(transcript) {
   padding: 0;
 }
 .interview-settings :is(.text-input, .file-input) {
-  min-height: 54px;
+  min-height: 42px;
   border-radius: 15px;
   background: #fbfbfa;
 }
@@ -822,8 +831,8 @@ function handleVoiceInput(transcript) {
   gap: 20px;
 }
 .interview-settings .theme-mode-card {
-  padding: 20px;
-  min-height: 120px;
+  padding: 14px;
+  min-height: 92px;
   border-radius: 18px;
   background: #fff;
 }
@@ -835,7 +844,7 @@ function handleVoiceInput(transcript) {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 12px;
+  margin-bottom: 8px;
 }
 .interview-settings .theme-symbol {
   display: inline-grid;
@@ -849,21 +858,21 @@ function handleVoiceInput(transcript) {
 }
 .interview-settings .digital-toggle-card {
   margin: 0;
-  padding: 20px;
-  border-radius: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
 }
 .interview-settings .setup-info-banner {
-  margin: 12px 0 0;
-  padding: 16px 20px;
+  margin: 6px 0 0;
+  padding: 10px 16px;
   background: #fbfbfa;
 }
 .interview-settings .interview-setup-actions {
-  padding-top: 24px;
-  margin-top: 28px;
-  border-top: 1px solid #e5e5e2;
+  padding-top: 14px;
+  margin-top: 12px;
+  border-top: 0;
 }
 .interview-settings .interview-setup-actions button {
-  padding: 16px 24px;
+  padding: 10px 20px;
   border-radius: 15px;
 }
 @media (max-width: 1000px) {
@@ -886,5 +895,43 @@ function handleVoiceInput(transcript) {
   .settings-row-label {
     padding-top: 0;
   }
+}
+
+@media (min-width: 1001px) and (max-height: 850px) {
+  .interview-settings .config-item, .interview-settings .settings-options { padding-block: 8px; }
+  .interview-settings .theme-mode-card { min-height: 80px; padding: 10px 12px; }
+  .interview-settings .theme-symbol { width: 30px; height: 30px; font-size: 20px; }
+  .interview-settings .config-file-meta { margin-top: 0; }
+  .interview-settings .config-actions .text-button { padding-block: 0; }
+  .interview-settings .interview-setup-actions { margin-top: 8px; padding-top: 10px; }
+}
+
+.interview-settings { position: relative; }
+.interview-preparing-mask {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  background: rgb(247 247 246 / 94%);
+  color: #111;
+  border-radius: 12px;
+  text-align: center;
+  padding: 24px;
+}
+.interview-preparing-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #ddd;
+  border-top-color: #111;
+  border-radius: 50%;
+  animation: interview-preparing-spin .8s linear infinite;
+}
+@keyframes interview-preparing-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .interview-preparing-spinner { animation-duration: 2s; }
 }
 </style>
