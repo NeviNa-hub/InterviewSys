@@ -423,16 +423,22 @@ async function handleCreateConversation(projectId, name, done) {
   try {
     await app.createConversation(projectId, name);
     done(true);
-    if (!route.params.mode) {
-      await openMode(QA_MODE);
-    }
+    // 在历史页新建会话后也要切回该会话的默认模式，否则主区会一直停在历史记录。
+    const preferredMode =
+      app.activeConversation.value?.preferred_mode || QA_MODE;
+    await openMode(preferredMode);
   } catch {
     done(false);
   }
 }
 
 async function handleActivateConversation(conversationId) {
-  await app.activateConversation(conversationId);
+  try {
+    await app.activateConversation(conversationId);
+  } catch {
+    // 激活失败时错误提示已由 composable 写入，这里直接中断，避免跳到一个不存在的会话。
+    return;
+  }
   const preferredMode = app.activeConversation.value?.preferred_mode || QA_MODE;
   await openMode(preferredMode);
 }
