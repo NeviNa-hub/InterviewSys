@@ -198,7 +198,7 @@
             v-if="candidate && !candidate.interview_finished"
             class="ghost-button interview-end-button"
             :disabled="Boolean(loadingAction) || isTyping"
-            @click="emit('end-interview')"
+            @click="handleEndInterview"
           >
             {{
               loadingAction === "interview-end" ? "结束中..." : "结束本次面试"
@@ -314,7 +314,7 @@
               v-if="candidate.interview_report_file"
               class="report-file-meta"
             >
-              <div>报告文件：{{ candidate.interview_report_file }}</div>
+              <div>报告文件：{{ reportFileName }}</div>
             </div>
           </section>
         </div>
@@ -510,6 +510,10 @@ const interviewPlan = computed(
 const configuredQuestionCount = computed(() =>
   Number(props.candidate?.interview_state?.configured_question_count || 0),
 );
+// 只展示报告文件名，避免把服务器绝对路径暴露在页面上。
+const reportFileName = computed(() =>
+  String(props.candidate?.interview_report_file || "").split(/[\\/]/).pop(),
+);
 const themeCards = computed(() => [
   { value: THEME_MODES.SERIOUS, ...THEME_LABELS[THEME_MODES.SERIOUS] },
   { value: THEME_MODES.LIGHT, ...THEME_LABELS[THEME_MODES.LIGHT] },
@@ -610,6 +614,24 @@ const handleStartInterview = async () => {
     }
   }
   emit("start-interview", { saveAsDefault: saveResumeAsDefault.value });
+};
+
+// 结束面试前二次确认，避免误触后无法继续作答。
+const handleEndInterview = async () => {
+  try {
+    await ElMessageBox.confirm(
+      "确认结束本次面试吗？结束后将无法继续作答，但可以生成面试报告。",
+      "结束面试",
+      {
+        confirmButtonText: "结束面试",
+        cancelButtonText: "继续作答",
+        type: "warning",
+      },
+    );
+  } catch {
+    return;
+  }
+  emit("end-interview");
 };
 
 function handleVoiceInput(transcript) {

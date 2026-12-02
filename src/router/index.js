@@ -4,8 +4,9 @@ import { createRouter, createWebHistory } from "vue-router";
 // URL 主要承担“页面入口”和“当前模式”这两个职责，
 // 真正的大页面切换仍然在 App.vue 里按 mode 来控制。
 // 这样做的好处是：路由负责“去哪”，App.vue 负责“展示什么组件”，状态仍然集中在 Pinia/composable。
+// 页面实际由 App.vue 根据路由名和 mode 渲染，这里只提供占位组件。
 const RouteStub = {
-  template: "<div></div>",
+  render: () => null,
 };
 
 const routes = [

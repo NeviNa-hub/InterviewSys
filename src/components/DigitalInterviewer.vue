@@ -1,11 +1,22 @@
 <template>
-  <aside v-if="enabled" class="digital-interviewer" :class="[`state-${visualState}`]">
+  <aside
+    v-if="enabled"
+    class="digital-interviewer"
+    :class="[`state-${visualState}`]"
+  >
     <div class="digital-header">
       <div>
         <strong>数字面试官</strong>
         <span>{{ statusText }}</span>
       </div>
-      <button class="sidebar-icon-button" type="button" title="关闭数字人" @click="emit('update:enabled', false)">×</button>
+      <button
+        class="sidebar-icon-button"
+        type="button"
+        title="关闭数字人"
+        @click="emit('update:enabled', false)"
+      >
+        ×
+      </button>
     </div>
 
     <div class="digital-stage">
@@ -39,11 +50,24 @@
     <p v-if="latestText" class="digital-transcript">{{ latestText }}</p>
 
     <!-- 数字人模式隐藏了 assistant 气泡，继续生成/重试入口要在这里保留，否则中断后无法恢复。 -->
-    <div v-if="canResume || canRetry" class="digital-actions digital-recovery-actions">
-      <button v-if="canResume" class="ghost-button compact-button" type="button" @click="emit('resume-last')">
+    <div
+      v-if="canResume || canRetry"
+      class="digital-actions digital-recovery-actions"
+    >
+      <button
+        v-if="canResume"
+        class="ghost-button compact-button"
+        type="button"
+        @click="emit('resume-last')"
+      >
         继续生成
       </button>
-      <button v-if="canRetry" class="ghost-button compact-button" type="button" @click="emit('retry-last')">
+      <button
+        v-if="canRetry"
+        class="ghost-button compact-button"
+        type="button"
+        @click="emit('retry-last')"
+      >
         重试本轮回答
       </button>
     </div>
@@ -58,7 +82,11 @@
         {{ isSpeaking ? "停止播报" : "播放语音" }}
       </button>
       <button
-        :class="['primary-button', 'compact-button', recognizing ? 'stop-mode' : '']"
+        :class="[
+          'primary-button',
+          'compact-button',
+          recognizing ? 'stop-mode' : '',
+        ]"
         type="button"
         :disabled="!recognitionSupported"
         @click="toggleRecognition"
@@ -71,7 +99,11 @@
       <strong>{{ agentStageTitle }}</strong>
       <span>{{ agentStageDetail }}</span>
       <div v-if="interviewPlan.length" class="digital-plan-tags">
-        <i v-for="item in interviewPlan.slice(0, 4)" :key="item.name || item.focus">{{ item.name || "能力维度" }}</i>
+        <i
+          v-for="item in interviewPlan.slice(0, 4)"
+          :key="item.name || item.focus"
+          >{{ item.name || "能力维度" }}</i
+        >
       </div>
     </div>
 
@@ -105,7 +137,12 @@ const props = defineProps({
   interviewPlan: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(["update:enabled", "voice-input", "resume-last", "retry-last"]);
+const emit = defineEmits([
+  "update:enabled",
+  "voice-input",
+  "resume-last",
+  "retry-last",
+]);
 
 /*
  * 数字面试官组件学习重点
@@ -126,10 +163,16 @@ const isSpeaking = ref(false);
 const lastSpokenText = ref("");
 const live2dLoaded = ref(false);
 let recognition = null;
+// cancel 会异步触发旧 utterance 的 onend，用令牌忽略过期回调。
+let speechToken = 0;
 
-const speechSupported = computed(() => typeof window !== "undefined" && "speechSynthesis" in window);
+const speechSupported = computed(
+  () => typeof window !== "undefined" && "speechSynthesis" in window,
+);
 const recognitionSupported = computed(
-  () => typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+  () =>
+    typeof window !== "undefined" &&
+    Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
 );
 // computed 适合表达“由其他状态推导出来的状态”。
 // visualState 不需要单独存，因为它完全由 recognizing/speaking 推导出来。
@@ -145,11 +188,17 @@ const statusText = computed(() => {
   return "待机中";
 });
 const helperText = computed(() => {
-  if (!recognitionSupported.value) return "当前浏览器不支持语音识别，可以继续使用文字输入。";
-  if (!speechSupported.value) return "当前浏览器不支持语音播报，可以继续使用文字输入。";
+  if (!recognitionSupported.value)
+    return "当前浏览器不支持语音识别，可以继续使用文字输入。";
+  if (!speechSupported.value)
+    return "当前浏览器不支持语音播报，可以继续使用文字输入。";
   return "支持语音播报和语音回答，结果会自动填入回答框。";
 });
-const latestAgentEvent = computed(() => [...props.agentEvents].reverse().find((event) => event?.content || event?.node));
+const latestAgentEvent = computed(() =>
+  [...props.agentEvents]
+    .reverse()
+    .find((event) => event?.content || event?.node),
+);
 const agentStageTitle = computed(() => {
   if (recognizing.value) return "候选人语音输入中";
   if (isSpeaking.value) return "面试官正在播报问题";
@@ -160,7 +209,8 @@ const agentStageDetail = computed(() => {
   const event = latestAgentEvent.value;
   if (event?.content) return event.content;
   if (event?.node) return `当前节点：${event.node}`;
-  if (props.interviewPlan.length) return `已加载 ${props.interviewPlan.length} 个能力维度的面试计划`;
+  if (props.interviewPlan.length)
+    return `已加载 ${props.interviewPlan.length} 个能力维度的面试计划`;
   return "开启后会展示分析简历、规划题目、检索知识、评估回答等状态。";
 });
 
@@ -170,20 +220,23 @@ function speakLatest() {
   const text = props.latestText.trim();
   if (!speechSupported.value || !text) return;
   const synth = window.speechSynthesis;
+  const token = ++speechToken;
   synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(text.replace(/\s+/g, " ").slice(0, 260));
+  const utterance = new SpeechSynthesisUtterance(
+    text.replace(/\s+/g, " ").slice(0, 260),
+  );
   utterance.lang = "zh-CN";
   // rate 控制语速。1 是默认语速，这里略微调快，让面试官反馈更利落。
   utterance.rate = 1.22;
   utterance.pitch = 1;
   utterance.onstart = () => {
-    isSpeaking.value = true;
+    if (token === speechToken) isSpeaking.value = true;
   };
   utterance.onend = () => {
-    isSpeaking.value = false;
+    if (token === speechToken) isSpeaking.value = false;
   };
   utterance.onerror = () => {
-    isSpeaking.value = false;
+    if (token === speechToken) isSpeaking.value = false;
   };
   lastSpokenText.value = props.latestText;
   synth.speak(utterance);
@@ -191,6 +244,7 @@ function speakLatest() {
 
 // 停止正在进行的播报。面试中断、结束或重新开始时都会复用这里。
 function stopSpeaking() {
+  speechToken += 1;
   if (speechSupported.value) {
     window.speechSynthesis.cancel();
   }
@@ -210,7 +264,8 @@ function buildRecognition() {
   // SpeechRecognition / webkitSpeechRecognition 是浏览器语音识别 API。
   // Chrome 系浏览器支持较好，部分浏览器可能不可用，因此要做能力检测。
   if (!recognitionSupported.value) return null;
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const Recognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
   const instance = new Recognition();
   instance.lang = "zh-CN";
   instance.interimResults = false;
@@ -270,8 +325,14 @@ watch(
   ([text, typing]) => {
     // 只自动播报完整生成的面试官回复：
     // 生成中不播报，被用户手动停止或出错的中断回复也不播报。
-    if (!props.enabled || typing || !text || text === lastSpokenText.value) return;
-    if ([MESSAGE_STATUS.GENERATING, MESSAGE_STATUS.INTERRUPTED].includes(props.latestStatus)) return;
+    if (!props.enabled || typing || !text || text === lastSpokenText.value)
+      return;
+    if (
+      [MESSAGE_STATUS.GENERATING, MESSAGE_STATUS.INTERRUPTED].includes(
+        props.latestStatus,
+      )
+    )
+      return;
     speakLatest();
   },
 );

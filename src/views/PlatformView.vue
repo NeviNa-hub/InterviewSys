@@ -207,7 +207,7 @@
             <span>{{ isAdminConsole ? "管理员可分配角色和组织" : "面试官查看所属组织候选人" }}</span>
           </div>
           <UserTable
-            :users="filteredUsers"
+            :users="isAdminConsole ? filteredUsers : candidateUsers"
             :organizations="platform.organizations"
             :editable="isAdmin"
             :role-drafts="roleDrafts"
@@ -460,6 +460,10 @@ const filteredUsers = computed(() =>
   }),
 );
 
+const candidateUsers = computed(() =>
+  filteredUsers.value.filter((user) => user.role === "candidate"),
+);
+
 const filteredTasks = computed(() =>
   (platform.interviewTasks || []).filter((task) => {
     const text = `${task.candidate_name || ""} ${task.role_name || ""} ${task.status || ""}`.toLowerCase();
@@ -507,7 +511,7 @@ const statCards = computed(() => {
     ];
   }
   return [
-    { label: "候选人", value: filteredUsers.value.length, caption: "当前组织范围" },
+    { label: "候选人", value: candidateUsers.value.length, caption: "当前组织范围" },
     { label: "面试任务", value: platform.interviewTasks.length, caption: "已沉淀任务" },
     { label: "面试报告", value: platform.reports.length, caption: "可复盘记录" },
     { label: "平均分", value: `${averageInterviewScore.value} 分`, caption: "最近报告" },
@@ -561,6 +565,31 @@ function difficultyLabel(value) {
   return { easy: "简单", medium: "中等", hard: "困难" }[value] || value || "-";
 }
 
+/**
+ * 把后端角色枚举转换成后台表格展示文案。
+ * @param {string} role 用户角色
+ * @returns {string} 角色中文名
+ */
+const roleLabel = (role) => {
+  return { candidate: "候选人", interviewer: "企业面试官", admin: "平台管理员" }[role] || role || "-";
+};
+
+/**
+ * 执行后台写操作，失败时写入统一错误横幅而不是抛出未处理异常。
+ * @param {() => Promise<void>} action 实际写操作
+ * @param {string} fallbackMessage 兜底错误文案
+ * @returns {Promise<boolean>} 是否执行成功
+ */
+const runPlatformAction = async (action, fallbackMessage) => {
+  try {
+    await action();
+    return true;
+  } catch (error) {
+    platform.error = error.message || fallbackMessage;
+    return false;
+  }
+};
+
 function organizationName(id) {
   return platform.organizations.find((item) => item.id === id)?.name || "未绑定";
 }
@@ -575,17 +604,29 @@ async function saveRole(user) {
   } catch {
     return;
   }
-  await platform.updateRole(user.id, roleDrafts[user.id], organizationDrafts[user.id]);
+  await runPlatformAction(
+    () => platform.updateRole(user.id, roleDrafts[user.id], organizationDrafts[user.id]),
+    "调整角色失败。",
+  );
 }
 
 async function createOrganization() {
   if (!organizationNameInput.value) return;
-  await platform.createOrganization(organizationNameInput.value);
-  organizationNameInput.value = "";
+  const created = await runPlatformAction(
+    () => platform.createOrganization(organizationNameInput.value),
+    "创建组织失败。",
+  );
+  if (created) {
+    organizationNameInput.value = "";
+  }
 }
 
 async function createTemplate() {
-  await platform.createTemplate({ ...templateForm });
+  const created = await runPlatformAction(
+    () => platform.createTemplate({ ...templateForm }),
+    "创建模板失败。",
+  );
+  if (!created) return;
   templateForm.name = "";
   emit("roles-updated");
 }
@@ -598,13 +639,17 @@ async function createRoleConfig() {
     .map((item) => item.trim())
     .filter(Boolean)
     .map((name) => ({ name, focus: `${name} 相关能力与项目落地经验` }));
-  await platform.createTemplate({
-    name: `${roleName} 默认面试配置`,
-    role_name: roleName,
-    difficulty: roleConfigForm.difficulty,
-    question_count: roleConfigForm.question_count,
-    dimensions,
-  });
+  const created = await runPlatformAction(
+    () => platform.createTemplate({
+      name: `${roleName} 默认面试配置`,
+      role_name: roleName,
+      difficulty: roleConfigForm.difficulty,
+      question_count: roleConfigForm.question_count,
+      dimensions,
+    }),
+    "新增岗位配置失败。",
+  );
+  if (!created) return;
   roleConfigForm.role_name = "";
   roleConfigForm.dimension_text = "";
   roleConfigForm.difficulty = "medium";
@@ -613,14 +658,23 @@ async function createRoleConfig() {
 }
 
 async function createQuestion() {
-  await platform.createQuestion({ ...questionForm });
+  const created = await runPlatformAction(
+    () => platform.createQuestion({ ...questionForm }),
+    "新增题目失败。",
+  );
+  if (!created) return;
   questionForm.question_text = "";
   emit("roles-updated");
 }
 
 async function createPrompt() {
-  await platform.createPrompt({ ...promptForm });
-  promptForm.content = "";
+  const created = await runPlatformAction(
+    () => platform.createPrompt({ ...promptForm }),
+    "保存 Prompt 失败。",
+  );
+  if (created) {
+    promptForm.content = "";
+  }
 }
 
 const RunTable = defineComponent({

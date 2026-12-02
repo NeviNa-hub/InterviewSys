@@ -280,7 +280,7 @@
         <button
           class="sidebar-icon-button"
           title="退出登录"
-          :disabled="loadingAction === 'logout'"
+          :disabled="Boolean(loadingAction)"
           @click="emit('logout')"
         >
           <span v-if="loadingAction === 'logout'">…</span>
@@ -293,7 +293,7 @@
 
 <script setup>
 import KnowledgeLibrary from "./KnowledgeLibrary.vue";
-import { computed, reactive, ref } from "vue";
+import { reactive, ref } from "vue";
 import {
   ArrowRight,
   Expand,
@@ -308,12 +308,10 @@ import {
 import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "../constants.js";
 import WorkspaceExplorer from "./WorkspaceExplorer.vue";
 
-const props = defineProps({
+defineProps({
   collapsed: { type: Boolean, default: false },
   auth: { type: Object, required: true },
   workspace: { type: Object, required: true },
-  // 待导入的知识库文件，用于在侧栏展示选择结果，由父组件维护。
-  knowledgeFiles: { type: Array, default: () => [] },
   // 项目空间表单的可选目标岗位，由后端岗位配置统一下发。
   roleOptions: { type: Array, default: () => [] },
   langsmith: { type: Object, required: true },
@@ -322,7 +320,6 @@ const props = defineProps({
   isTyping: { type: Boolean, default: false },
   mode: { type: String, default: QA_MODE },
   historyCount: { type: Number, default: 0 },
-  themeMode: { type: String, default: "serious" },
 });
 
 const emit = defineEmits([
@@ -331,8 +328,6 @@ const emit = defineEmits([
   "go-landing",
   "open-mode",
   "open-platform",
-  "knowledge-files-change",
-  "import-knowledge",
   "update:langsmith",
   "save-langsmith",
   "create-project",
@@ -363,28 +358,6 @@ const expandedSections = reactive({
 const workspaceCreateKey = ref(0);
 const workspaceConversationCreateKey = ref(0);
 const showCreateMenu = ref(false);
-
-// 侧栏只展示选择结果摘要，完整文件列表由父组件维护。
-const knowledgeFileSummary = computed(() => {
-  const files = props.knowledgeFiles;
-  if (!files.length) {
-    return "未选择任何文件";
-  }
-  if (files.length === 1) {
-    return files[0].name;
-  }
-  return `已选择 ${files.length} 个文件`;
-});
-
-/**
- * 选好文件后把 File 列表抛给父组件，并重置 input 以便重复选择同名文件。
- * @param {Event} event 原生 change 事件
- */
-const handleKnowledgeFilesChange = (event) => {
-  const files = Array.from(event.target.files || []);
-  event.target.value = "";
-  emit("knowledge-files-change", files);
-};
 
 function toggleSection(key) {
   expandedSections[key] = !expandedSections[key];

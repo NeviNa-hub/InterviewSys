@@ -12,7 +12,6 @@ import {
   MODES,
   THEME_MODES,
 } from "../constants/app.js";
-import { cloneValue } from "../utils/clone.js";
 
 export const useAppStore = defineStore("app", {
   // Pinia store 负责统一存前端全局状态。
@@ -57,12 +56,11 @@ export const useAppStore = defineStore("app", {
     // Vue Router 负责 URL，mode 负责页面内部真正展示问答/面试/历史。
     mode: MODES.QA,
     selectedRole: "通用技术岗位",
-    knowledgeFiles: [],
     resumeFile: null,
     qaInput: "",
     interviewInput: "",
     // loadingAction 用字符串标识当前正在执行的动作。
-    // 好处：页面可以根据不同动作展示不同按钮 loading，而不是只有一个 boolean。
+    // 好处：页面可以根据F不同动作展示不同按钮 loading，而不是只有一个 boolean。
     loadingAction: "",
     // progressMessage 用于更细的加载反馈，例如“正在分析简历”“正在生成报告”。
     progressMessage: "",
@@ -188,9 +186,6 @@ export const useAppStore = defineStore("app", {
         this.selectedRole = nextOptions[0];
       }
     },
-    setKnowledgeFiles(files) {
-      this.knowledgeFiles = files;
-    },
     setResumeFile(file) {
       this.resumeFile = file;
     },
@@ -240,9 +235,13 @@ export const useAppStore = defineStore("app", {
       }
     },
 
-    // bootstrap 完成后，后端会返回一大包初始化数据。
-    // 这里统一把它灌进前端 store。
-    applyBootstrapPayload(data) {
+    /**
+     * 把首屏或接口返回的整包状态写入 store。
+     * @param {Object} data 后端返回的 auth/candidate/workspace 等数据
+     * @param {Object} [options={}] 同步选项，syncMode=false 时保留当前工作台模式
+     * @returns {void}
+     */
+    applyBootstrapPayload(data, options = {}) {
       /*
        * /api/bootstrap 的作用：
        * ---------------------------------------------------------------------
@@ -272,10 +271,12 @@ export const useAppStore = defineStore("app", {
         data.candidate?.interview_state?.target_role ||
         data.meta?.role_options?.[0] ||
         "通用技术岗位";
-      if (!this.auth.authenticated) {
-        this.mode = MODES.QA;
-      } else if (data.candidate?.conversation_preferred_mode) {
-        this.mode = data.candidate.conversation_preferred_mode;
+      if (options.syncMode !== false) {
+        if (!this.auth.authenticated) {
+          this.mode = MODES.QA;
+        } else if (data.candidate?.conversation_preferred_mode) {
+          this.mode = data.candidate.conversation_preferred_mode;
+        }
       }
     },
 
@@ -289,6 +290,10 @@ export const useAppStore = defineStore("app", {
       this.mode = MODES.QA;
       this.loginForm = { ...DEFAULT_LOGIN_FORM };
       this.registerForm = { ...DEFAULT_REGISTER_FORM };
+      this.selectedRole = "通用技术岗位";
+      this.qaInput = "";
+      this.interviewInput = "";
+      this.resumeFile = null;
       this.errorMessage = "";
       this.progressMessage = "";
       this.loadingAction = "";
@@ -308,24 +313,14 @@ export const useAppStore = defineStore("app", {
     },
 
     // 流式渲染时，前端会不断改写最后一条 assistant 消息。
+    // 直接修改响应式对象即可触发渲染，避免每个 token 都深拷贝整份 candidate。
     updateHistoryMessage(historyKey, messageIndex, content, status) {
-      /*
-       * 为什么这里要 clone 后再赋值？
-       * ---------------------------------------------------------------------
-       * candidate 是一个较深的对象，里面包含 qa_history/interview_history。
-       * clone 后整体替换 candidate，可以确保 Vue/Pinia 更稳定地感知变化。
-       */
-      if (!this.candidate) {
-        return;
-      }
-      const nextCandidate = cloneValue(this.candidate);
-      const history = nextCandidate[historyKey];
+      const history = this.candidate?.[historyKey];
       if (!history?.[messageIndex]) {
         return;
       }
       history[messageIndex].content = content;
       history[messageIndex].status = status;
-      this.candidate = nextCandidate;
     },
   },
 });

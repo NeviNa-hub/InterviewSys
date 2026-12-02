@@ -119,6 +119,9 @@ const hasMoreMessages = computed(
 const startIndex = computed(() =>
   Math.max(0, props.messages.length - visibleCount.value),
 );
+const lastMessage = computed(
+  () => props.messages[props.messages.length - 1] || null,
+);
 
 function updateStickState() {
   const shell = historyShellRef.value;
@@ -158,27 +161,22 @@ function scrollToBottom(behavior = "smooth") {
   });
 }
 
+// 只监听消息数量和最后一条消息的变化，避免流式输出期间对整份历史做深度遍历。
 watch(
-  () => props.messages.length,
-  (nextLength, previousLength) => {
-    if (nextLength <= previousLength) return;
-    if (shouldStickToBottom.value) {
-      scrollToBottom(previousLength === 0 ? "auto" : "smooth");
-    }
-  },
-);
-
-watch(
-  () => props.messages,
-  () => {
-    if (props.messages.length <= INITIAL_VISIBLE_COUNT) {
+  () => [
+    props.messages.length,
+    lastMessage.value?.content,
+    lastMessage.value?.status,
+  ],
+  ([nextLength], [previousLength = 0]) => {
+    if (nextLength <= INITIAL_VISIBLE_COUNT) {
       visibleCount.value = INITIAL_VISIBLE_COUNT;
     }
-    if (shouldStickToBottom.value) {
-      scrollToBottom("auto");
+    if (!shouldStickToBottom.value) {
+      return;
     }
+    scrollToBottom(nextLength > previousLength ? "smooth" : "auto");
   },
-  { deep: true },
 );
 
 onMounted(() => {

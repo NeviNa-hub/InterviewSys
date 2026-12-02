@@ -89,7 +89,7 @@
             class="workspace-item-main"
             type="button"
             :title="buildProjectTitle(project)"
-            @click="toggleProjectOpen(project)"
+            @click="handleProjectSelect(project)"
           >
             <strong class="wp-name">{{ project.name }}</strong>
             <template
@@ -200,7 +200,11 @@
             >
               取消
             </button>
-            <button class="primary-button compact-button" type="submit">
+            <button
+              class="primary-button compact-button"
+              type="submit"
+              :disabled="!editingProjectName"
+            >
               保存
             </button>
           </div>
@@ -321,7 +325,11 @@
               >
                 取消
               </button>
-              <button class="primary-button compact-button" type="submit">
+              <button
+                class="primary-button compact-button"
+                type="submit"
+                :disabled="!editingConversationName"
+              >
                 保存
               </button>
             </div>
@@ -414,6 +422,15 @@ const roleChoices = computed(() => [
   ),
 ]);
 
+// 点击项目主区域时切换为当前项目，同时保留展开/收起能力。
+const handleProjectSelect = (project) => {
+  const isActive = props.activeProjectId === project.id;
+  toggleProjectOpen(project);
+  if (!isActive) {
+    emit("activate-project", project.id);
+  }
+};
+
 // 重置新建表单，并把首个可选岗位作为新空间的初始目标。
 const resetProjectForm = () => {
   projectName.value = "";
@@ -427,17 +444,6 @@ const resetProjectForm = () => {
 const cancelProjectCreate = () => {
   resetProjectForm();
   showProjectForm.value = false;
-};
-
-/**
- * 格式化项目卡片上的最近得分。
- * @param {number|null|undefined} score 最近一场已结束面试的得分
- * @returns {string} 侧栏展示文案
- */
-const formatProjectScore = (score) => {
-  return score === null || score === undefined
-    ? "暂无得分"
-    : `最近 ${score} 分`;
 };
 
 watch(

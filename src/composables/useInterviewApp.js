@@ -1,6 +1,5 @@
 ﻿import { ref, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
-import { ElMessage } from "element-plus";
 import { apiDelete, apiGet, apiPut, apiPost, apiStreamPost } from "../api/client.js";
 import {
   ERROR_MESSAGES,
@@ -13,6 +12,9 @@ import {
 import { useAppStore } from "../stores/appStore.js";
 import { cloneValue } from "../utils/clone.js";
 import { debounce } from "../utils/timing.js";
+
+// 模型生成、简历解析、知识库导入属于长耗时请求，不能沿用全局 20 秒超时。
+const LONG_REQUEST_TIMEOUT_MS = 180000;
 
 export function useInterviewApp() {
   const firstReplySeconds = ref(null);
@@ -53,7 +55,6 @@ export function useInterviewApp() {
     registerForm,
     mode,
     selectedRole,
-    knowledgeFiles,
     resumeFile,
     qaInput,
     interviewInput,
@@ -79,6 +80,9 @@ export function useInterviewApp() {
   const debouncedHistoryLoader = debounce(() => {
     loadHistoryRecordsImmediate();
   }, 260);
+
+  // 快速切换历史记录时，用请求代次避免旧响应覆盖新详情。
+  let historyDetailRequestSeq = 0;
 
   // 浏览器语音合成是全局单例，停止、结束面试时必须主动打断，
   // 否则面试已经中断，数字面试官还在继续播报上一条问题。
@@ -172,13 +176,17 @@ export function useInterviewApp() {
   function syncAppPayload(data, options = {}) {
     // 后端很多接口都会返回“最新的全局状态”。
     // 所以前端通常不是只改一个字段，而是把整包 payload 再同步回 store。
-    appStore.applyBootstrapPayload(data);
+    // syncMode=false 避免置顶/改名等操作把用户从当前页面切走。
+    appStore.applyBootstrapPayload(data, { syncMode: false });
     if (options.mode) {
       appStore.setMode(options.mode);
     }
   }
 
   async function login() {
+    if (loadingAction.value) {
+      return;
+    }
     // 登录成功后，后端通过 Set-Cookie 写入 HttpOnly Session Cookie。
     // 前端不保存 token，只同步后端返回的用户和工作区状态。
     appStore.setLoadingAction(LOADING_ACTIONS.LOGIN);
@@ -187,7 +195,6 @@ export function useInterviewApp() {
       const data = await apiPost("/api/auth/login", loginForm.value);
       syncAppPayload(data);
       await refreshRoleOptions({ silent: true });
-      appStore.setMode(MODES.QA);
       appStore.resetLoginForm();
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.LOGIN));
@@ -197,6 +204,9 @@ export function useInterviewApp() {
   }
 
   async function register() {
+    if (loadingAction.value) {
+      return;
+    }
     // 注册后直接进入登录态：后端创建用户、创建 session、返回首屏 payload。
     appStore.setLoadingAction(LOADING_ACTIONS.REGISTER);
     appStore.setErrorMessage("");
@@ -204,7 +214,6 @@ export function useInterviewApp() {
       const data = await apiPost("/api/auth/register", registerForm.value);
       syncAppPayload(data);
       await refreshRoleOptions({ silent: true });
-      appStore.setMode(MODES.QA);
       appStore.resetRegisterForm();
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.REGISTER));
@@ -218,6 +227,8 @@ export function useInterviewApp() {
     // 1. 后端删除 session 并清 Cookie
     // 2. 前端清空 Pinia 中的用户、会话和历史状态
     cancelSpeech();
+    finishFirstReplyWait();
+    typingState.value?.controller?.abort();
     appStore.setLoadingAction(LOADING_ACTIONS.LOGOUT);
     appStore.setErrorMessage("");
     try {
@@ -225,24 +236,6 @@ export function useInterviewApp() {
       appStore.resetAfterLogout();
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.LOGOUT));
-    } finally {
-      appStore.setLoadingAction("");
-    }
-  }
-
-  async function importKnowledge() {
-    // 典型文件上传链路：File[] -> FormData -> POST -> 后端解析入库
-    appStore.setLoadingAction(LOADING_ACTIONS.KNOWLEDGE);
-    appStore.setErrorMessage("");
-    try {
-      const formData = new FormData();
-      knowledgeFiles.value.forEach((file) => formData.append("files", file));
-      const result = await apiPost("/api/knowledge/import", formData);
-      const namesText = result.names?.length ? `（${result.names.join("、")}）` : "";
-      ElMessage.success(result.message || `已导入 ${result.count || 0} 个文档${namesText}`);
-      appStore.setKnowledgeFiles([]);
-    } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.KNOWLEDGE_IMPORT));
     } finally {
       appStore.setLoadingAction("");
     }
@@ -284,7 +277,7 @@ export function useInterviewApp() {
       // 后端通过 UploadFile 接收这个文件，再解析简历文本。
       formData.append("file", resumeFile.value);
       formData.append("save_as_default", options.saveAsDefault ? "true" : "false");
-      const result = await apiPost("/api/resume/upload", formData);
+      const result = await apiPost("/api/resume/upload", formData, { timeout: LONG_REQUEST_TIMEOUT_MS });
       candidate.value = result.candidate;
       if (result.workspace) appStore.setWorkspace(result.workspace);
       appStore.setResumeFile(null);
@@ -324,7 +317,7 @@ export function useInterviewApp() {
   }
 
   async function clearQaHistory() {
-    if (!candidate.value || isTyping.value || loadingAction.value === LOADING_ACTIONS.QA_CLEAR) {
+    if (!candidate.value || isTyping.value || loadingAction.value) {
       return;
     }
     appStore.setLoadingAction(LOADING_ACTIONS.QA_CLEAR);
@@ -381,7 +374,7 @@ export function useInterviewApp() {
       }
       // 开始面试不是只生成一句话：
       // 后端会初始化 interview_state、结合后台岗位模板/题库、生成首个问题。
-      const result = await apiPost("/api/interview/start", { role: selectedRole.value });
+      const result = await apiPost("/api/interview/start", { role: selectedRole.value }, { timeout: LONG_REQUEST_TIMEOUT_MS });
       candidate.value = result.candidate;
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.INTERVIEW_START));
@@ -393,17 +386,19 @@ export function useInterviewApp() {
 
   async function endInterview() {
     if (!candidate.value || isTyping.value || loadingAction.value) {
-      return;
+      return false;
     }
     // 结束面试后不应继续播报最后一条问题。
     cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_END);
     appStore.setErrorMessage("");
     try {
-      const result = await apiPost("/api/interview/end", {});
+      const result = await apiPost("/api/interview/end", {}, { timeout: LONG_REQUEST_TIMEOUT_MS });
       candidate.value = result.candidate;
+      return true;
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.INTERVIEW_END));
+      return false;
     } finally {
       appStore.setLoadingAction("");
     }
@@ -421,7 +416,7 @@ export function useInterviewApp() {
       appStore.setProgressMessage("正在生成报告...");
     }, 700);
     try {
-      const result = await apiPost("/api/interview/report", {});
+      const result = await apiPost("/api/interview/report", {}, { timeout: LONG_REQUEST_TIMEOUT_MS });
       candidate.value = result.candidate;
       await loadHistoryRecordsImmediate();
       appStore.setMode(MODES.INTERVIEW);
@@ -505,10 +500,21 @@ export function useInterviewApp() {
   }
 
   async function activateProject(projectId) {
+    if (isTyping.value || loadingAction.value) {
+      return;
+    }
+    cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
       const data = await apiPost(`/api/workspace/projects/${projectId}/activate`, {});
       syncAppPayload(data);
+      // 项目切换会激活另一个会话，旧会话的输入、简历和 Agent 事件都不再适用。
+      appStore.setProgressMessage("");
+      appStore.setErrorMessage("");
+      appStore.setQaInput("");
+      appStore.setInterviewInput("");
+      appStore.setResumeFile(null);
+      appStore.beginAgentRun("");
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "切换项目失败。"));
       throw error;
@@ -573,12 +579,21 @@ export function useInterviewApp() {
   async function activateConversation(conversationId) {
     // 切换会话会影响右侧聊天历史、简历、报告和当前模式。
     // 所以接口返回后要 syncAppPayload，而不是只改一个 active_conversation_id。
+    if (isTyping.value || loadingAction.value) {
+      return;
+    }
+    cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
       const data = await apiPost(`/api/workspace/conversations/${conversationId}/activate`, {});
       syncAppPayload(data);
-      // 切换会话后旧会话的生成进度不再适用。
+      // 切换会话后旧会话的输入、简历选择和 Agent 事件都不再适用。
       appStore.setProgressMessage("");
+      appStore.setErrorMessage("");
+      appStore.setQaInput("");
+      appStore.setInterviewInput("");
+      appStore.setResumeFile(null);
+      appStore.beginAgentRun("");
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "切换会话失败。"));
       throw error;
@@ -634,28 +649,43 @@ export function useInterviewApp() {
   }
 
   async function openHistoryRecord(recordId) {
+    const requestSeq = ++historyDetailRequestSeq;
     appStore.setLoadingAction(LOADING_ACTIONS.HISTORY);
     appStore.setErrorMessage("");
     appStore.setSelectedHistoryRecord(null);
     try {
       const result = await apiGet(`/api/history/interviews/${recordId}`);
+      if (requestSeq !== historyDetailRequestSeq) {
+        return;
+      }
       appStore.setSelectedHistoryRecord(result.record || null);
       appStore.setMode(MODES.HISTORY);
     } catch (error) {
+      if (requestSeq !== historyDetailRequestSeq) {
+        return;
+      }
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.HISTORY_DETAIL));
     } finally {
-      appStore.setLoadingAction("");
+      if (requestSeq === historyDetailRequestSeq) {
+        appStore.setLoadingAction("");
+      }
     }
   }
 
   async function restoreHistoryRecord(recordId) {
-    if (isTyping.value || loadingAction.value === LOADING_ACTIONS.HISTORY) return;
+    if (isTyping.value || loadingAction.value) return false;
     appStore.setLoadingAction(LOADING_ACTIONS.HISTORY);
     appStore.setErrorMessage("");
     try {
       const result = await apiPost(`/api/history/interviews/${recordId}/restore`, {});
       candidate.value = result.candidate;
+      // 恢复后把会话模式持久化为面试，刷新页面仍停留在面试复盘。
+      const conversationId = result.candidate?.conversation_id || workspace.value.active_conversation_id;
+      if (conversationId) {
+        await updateConversationMode(conversationId, MODES.INTERVIEW);
+      }
       appStore.setMode(MODES.INTERVIEW);
+      appStore.beginAgentRun("");
       return true;
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.HISTORY_RESTORE));
@@ -667,7 +697,7 @@ export function useInterviewApp() {
 
   async function sendQaMessage() {
     await ensureCandidateReady();
-    if (!candidate.value || !qaInput.value.trim() || isTyping.value || loadingAction.value === LOADING_ACTIONS.QA_CLEAR) {
+    if (!candidate.value || !qaInput.value.trim() || isTyping.value || loadingAction.value) {
       return;
     }
 
@@ -942,7 +972,13 @@ export function useInterviewApp() {
       if (!raw) {
         return;
       }
-      const event = JSON.parse(raw);
+      let event;
+      try {
+        event = JSON.parse(raw);
+      } catch {
+        // 单行坏数据不应中断整条流，跳过该事件继续处理后续内容。
+        return;
+      }
       // event.type 决定这行事件要更新哪个前端状态。
       if (event.type === "run_started") {
         // 一次 Agent/流式任务开始，记录 run_id，后续可用于取消或恢复。
@@ -1061,6 +1097,7 @@ export function useInterviewApp() {
   // 这样模板层拿到的是稳定的函数调用入口。
   function setAuthMode(nextMode) {
     appStore.setAuthMode(nextMode);
+    appStore.setErrorMessage("");
   }
 
   function setLoginForm(payload) {
@@ -1073,10 +1110,6 @@ export function useInterviewApp() {
 
   function setSelectedRole(role) {
     appStore.setSelectedRole(role);
-  }
-
-  function setKnowledgeFiles(files) {
-    appStore.setKnowledgeFiles(files);
   }
 
   function setResumeFile(file) {
@@ -1097,8 +1130,13 @@ export function useInterviewApp() {
 
   function setMode(nextMode) {
     appStore.setMode(nextMode);
-    // 切换工作台模式时清理上一步残留的进度提示，避免进入面试页时还显示旧的生成文案。
+    // 切换工作台模式时清理上一步残留的进度提示和错误，避免旧提示跨页面显示。
     appStore.setProgressMessage("");
+    appStore.setErrorMessage("");
+  }
+
+  function dismissError() {
+    appStore.setErrorMessage("");
   }
 
   function setWorkspace(payload) {
@@ -1122,7 +1160,6 @@ export function useInterviewApp() {
     login,
     register,
     logout,
-    importKnowledge,
     saveLangSmith,
     uploadResume,
     clearResume,
@@ -1156,7 +1193,6 @@ export function useInterviewApp() {
     setLoginForm,
     setRegisterForm,
     setSelectedRole,
-    setKnowledgeFiles,
     setResumeFile,
     setQaInput,
     setInterviewInput,
@@ -1164,5 +1200,6 @@ export function useInterviewApp() {
     setMode,
     setWorkspace,
     setThemeMode,
+    dismissError,
   };
 }

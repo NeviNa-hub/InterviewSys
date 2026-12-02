@@ -42,10 +42,8 @@
       <div class="toolbar-row qa-input-toolbar">
         <button
           class="ghost-button compact-button"
-          :disabled="
-            isTyping || !history.length || loadingAction === 'qa-clear'
-          "
-          @click="emit('clear-history')"
+          :disabled="isTyping || !history.length || Boolean(loadingAction)"
+          @click="handleClearHistory"
         >
           {{ loadingAction === "qa-clear" ? "清空中..." : "清空问答历史" }}
         </button>
@@ -63,7 +61,7 @@
           :value="inputValue"
           class="chat-input"
           :disabled="
-            isTyping || loadingAction === 'qa-clear' || !candidate?.project_id
+            isTyping || Boolean(loadingAction) || !candidate?.project_id
           "
           :placeholder="
             candidate?.project_id
@@ -75,7 +73,7 @@
         <button
           :class="['send-button', isTyping ? 'stop-mode' : '']"
           :disabled="
-            !isTyping && (loadingAction === 'qa-clear' || !inputValue.trim())
+            !isTyping && (Boolean(loadingAction) || !inputValue.trim())
           "
           type="submit"
         >
@@ -87,6 +85,7 @@
 </template>
 
 <script setup>
+import { ElMessageBox } from "element-plus";
 import ChatHistory from "./ChatHistory.vue";
 import WelcomePanel from "./WelcomePanel.vue";
 
@@ -144,4 +143,22 @@ const emit = defineEmits([
   "resume-last",
   "retry-last",
 ]);
+
+// 清空问答历史前二次确认，避免误删。
+const handleClearHistory = async () => {
+  try {
+    await ElMessageBox.confirm(
+      "清空后当前会话的问答记录无法恢复，确定继续吗？",
+      "清空问答历史",
+      {
+        confirmButtonText: "确认清空",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+  } catch {
+    return;
+  }
+  emit("clear-history");
+};
 </script>

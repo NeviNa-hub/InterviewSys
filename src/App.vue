@@ -64,7 +64,6 @@
           @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
           :auth="auth"
           :workspace="workspace"
-          :knowledge-files="knowledgeFiles"
           :role-options="meta.role_options"
           :langsmith="langsmith"
           :langsmith-status="langsmithStatus"
@@ -72,7 +71,6 @@
           :is-typing="isTyping"
           :mode="mode"
           :history-count="historyRecords.length"
-          :theme-mode="themeMode"
           @go-landing="goLanding"
           @open-mode="openMode"
           @open-platform="openPlatform"
@@ -87,8 +85,6 @@
           @rename-conversation="handleRenameConversation"
           @toggle-pin-conversation="handleTogglePinConversation"
           @delete-conversation="handleDeleteConversation"
-          @knowledge-files-change="setKnowledgeFiles"
-          @import-knowledge="importKnowledge"
           @update:langsmith="setLangsmith"
           @save-langsmith="saveLangSmith"
         />
@@ -114,7 +110,18 @@
             "
           />
 
-          <div v-if="errorMessage" class="error-banner">{{ errorMessage }}</div>
+          <div v-if="errorMessage" class="error-banner" role="alert">
+            <span>{{ errorMessage }}</span>
+            <button
+              class="error-banner-close"
+              type="button"
+              title="关闭提示"
+              aria-label="关闭错误提示"
+              @click="dismissError"
+            >
+              ×
+            </button>
+          </div>
 
           <!-- 问答模式：技术问答、知识库检索、流式回复都从这里进入。 -->
           <QaView
@@ -255,13 +262,13 @@ const {
   canRetryCurrentReply,
   interviewInput,
   selectedRole,
-  knowledgeFiles,
   resumeFile,
   selectedHistoryRecord,
   agentEvents,
   currentCitations,
   refreshBootstrapData,
   refreshRoleOptions,
+  dismissError,
 } = app;
 
 // computed 适合表达“由已有状态推出来的结果”。
@@ -320,9 +327,11 @@ function startSidebarResize(event) {
     }
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
   };
   window.addEventListener("pointermove", onMove);
   window.addEventListener("pointerup", onUp, { once: true });
+  window.addEventListener("pointercancel", onUp, { once: true });
 }
 
 // URL 里有 /workspace/qa、/workspace/interview、/workspace/history 时，同步到 Pinia 里的 mode。
@@ -335,6 +344,35 @@ function syncModeFromRoute() {
     app.setMode(nextMode);
   }
 }
+
+// 路由与权限的统一处理入口：bootstrap 完成后补跑一次，避免首屏深链被登录态覆盖。
+const syncRouteState = () => {
+  if (bootstrapping.value) {
+    return;
+  }
+  // 路由守卫的轻量实现：没有后台角色的用户不能进入 /platform。
+  if (
+    route.name === "platform" &&
+    !["interviewer", "admin"].includes(app.auth.value?.user?.role)
+  ) {
+    router.replace("/");
+    return;
+  }
+  // 面试官不能进入管理员后台，只能回到 interviewer 工作台。
+  if (
+    route.name === "platform" &&
+    route.params.console === "admin" &&
+    app.auth.value?.user?.role !== "admin"
+  ) {
+    router.replace("/platform/interviewer/workspace");
+    return;
+  }
+  syncModeFromRoute();
+  // 离开面试页面后，下一次进入应回到正常的配置/进行中判断。
+  if (route.params.mode !== INTERVIEW_MODE) {
+    interviewSessionPreview.value = false;
+  }
+};
 
 // 切换模式时不仅要改路由，也要把当前会话 preferred_mode 同步给后端，方便下次恢复。
 async function openMode(targetMode) {
@@ -360,7 +398,10 @@ async function openMode(targetMode) {
     } catch {
       return;
     }
-    await endInterview();
+    const ended = await endInterview();
+    if (!ended) {
+      return;
+    }
   }
 
   // 普通进入任何工作台模式都不再强制展示已结束的面试会话。
@@ -370,7 +411,11 @@ async function openMode(targetMode) {
   }
   await router.push(`/workspace/${targetMode}`);
   app.setMode(targetMode);
-  if (!isTyping.value && app.workspace.value?.active_conversation_id) {
+  // 历史模式只是查看入口，不写入会话偏好，避免切换会话时被反复带回历史页。
+  if (
+    targetMode !== HISTORY_MODE &&
+    app.workspace.value?.active_conversation_id
+  ) {
     app.updateConversationMode(
       app.workspace.value.active_conversation_id,
       targetMode,
@@ -427,8 +472,15 @@ async function handleCreateProject(payload, done) {
 }
 
 async function handleActivateProject(projectId) {
-  await app.activateProject(projectId);
-  await router.push(`/workspace/${app.mode.value}`);
+  try {
+    await app.activateProject(projectId);
+    const preferredMode =
+      app.activeConversation.value?.preferred_mode || QA_MODE;
+    await openMode(preferredMode);
+  } catch {
+    // 切换失败的错误提示已由 composable 写入，这里保持当前页面不跳转。
+    return;
+  }
 }
 
 /**
@@ -595,33 +647,19 @@ onMounted(() => {
   app.bootstrap();
 });
 
+watch(() => route.fullPath, syncRouteState, { immediate: true });
+
+// bootstrap 返回的会话模式可能覆盖 URL，初始化完成后以当前地址为准。
+watch(bootstrapping, (value) => {
+  if (!value) {
+    syncRouteState();
+  }
+});
+
+// 登录、登出或角色变化后重新校验路由，避免深链 URL 与登录态不一致。
 watch(
-  () => route.fullPath,
-  () => {
-    // 路由守卫的轻量实现：没有后台角色的用户不能进入 /platform。
-    if (
-      route.name === "platform" &&
-      !["interviewer", "admin"].includes(app.auth.value?.user?.role)
-    ) {
-      router.replace("/");
-      return;
-    }
-    // 面试官不能进入管理员后台，只能回到 interviewer 工作台。
-    if (
-      route.name === "platform" &&
-      route.params.console === "admin" &&
-      app.auth.value?.user?.role !== "admin"
-    ) {
-      router.replace("/platform/interviewer/workspace");
-      return;
-    }
-    syncModeFromRoute();
-    // 离开面试页面后，下一次进入应回到正常的配置/进行中判断。
-    if (route.params.mode !== INTERVIEW_MODE) {
-      interviewSessionPreview.value = false;
-    }
-  },
-  { immediate: true },
+  () => [auth.value?.authenticated, auth.value?.user?.role],
+  () => syncRouteState(),
 );
 
 const {
@@ -631,8 +669,6 @@ const {
   setLoginForm,
   setRegisterForm,
   logout,
-  setKnowledgeFiles,
-  importKnowledge,
   setLangsmith,
   saveLangSmith,
   clearQaHistory,

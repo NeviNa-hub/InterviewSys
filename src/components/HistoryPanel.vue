@@ -6,7 +6,7 @@
         <button
           class="history-refresh-button"
           type="button"
-          :disabled="loadingAction === 'history'"
+          :disabled="Boolean(loadingAction) || isTyping"
           @click="emit('refresh-history')"
         >
           {{ loadingAction === "history" ? "刷新中..." : "刷新列表" }}
@@ -75,7 +75,7 @@
     </div>
 
     <div class="history-detail-card">
-      <PanelSkeleton v-if="loadingAction === 'history'" :rows="4" />
+      <PanelSkeleton v-if="loadingAction === 'history' && !selectedRecord" :rows="4" />
 
       <div
         v-else-if="!selectedRecord"
@@ -147,7 +147,7 @@
           <button
             class="ghost-button history-restore-button"
             type="button"
-            :disabled="isTyping"
+            :disabled="Boolean(loadingAction) || isTyping"
             @click="confirmRestore(selectedRecord.id)"
           >
             恢复到当前会话
@@ -277,11 +277,15 @@ const reportSummary = computed(() => {
 /** @param {string} recordId 历史面试 ID @returns {Promise<void>} */
 const confirmRestore = async (recordId) => {
   try {
-    await ElMessageBox.confirm("恢复后会替换当前会话的面试内容，确定继续吗？", "恢复历史面试", {
-      confirmButtonText: "确认恢复",
-      cancelButtonText: "取消",
-      type: "warning",
-    });
+    await ElMessageBox.confirm(
+      "恢复后会替换当前会话的面试内容，确定继续吗？",
+      "恢复历史面试",
+      {
+        confirmButtonText: "确认恢复",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
   } catch {
     return;
   }

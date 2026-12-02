@@ -13,7 +13,14 @@
 
 <script setup>
 import * as echarts from "echarts";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from "vue";
 
 const props = defineProps({
   // title/subtitle 负责卡片标题文案。
@@ -30,7 +37,11 @@ const chartRef = ref(null);
 let chart = null;
 
 // computed 判断是否有可画的数据，没有数据就展示空状态，避免空白图表让用户误解。
-const hasData = computed(() => props.data.some((item) => Number(item.value ?? item.score ?? item.latency_ms ?? 0) > 0));
+const hasData = computed(() =>
+  props.data.some(
+    (item) => Number(item.value ?? item.score ?? item.latency_ms ?? 0) > 0,
+  ),
+);
 
 // buildOption 是 ECharts 的核心配置函数。
 // 面试可以说：我把后端数据转换成 option，再调用 chart.setOption 渲染。
@@ -54,7 +65,11 @@ function buildOption() {
     return {
       tooltip: { trigger: "axis" },
       grid: { left: 34, right: 20, top: 24, bottom: 30 },
-      xAxis: { type: "category", data: props.data.map((item) => item.label || item.name), axisLabel: { color: textColor } },
+      xAxis: {
+        type: "category",
+        data: props.data.map((item) => item.label || item.name),
+        axisLabel: { color: textColor },
+      },
       yAxis: { type: "value", axisLabel: { color: textColor } },
       series: [
         {
@@ -63,7 +78,9 @@ function buildOption() {
           symbolSize: 7,
           areaStyle: { opacity: 0.14 },
           lineStyle: { width: 3 },
-          data: props.data.map((item) => item.score ?? item.latency_ms ?? item.value ?? 0),
+          data: props.data.map(
+            (item) => item.score ?? item.latency_ms ?? item.value ?? 0,
+          ),
           color: "#2f8fe8",
         },
       ],
@@ -72,7 +89,11 @@ function buildOption() {
   return {
     tooltip: { trigger: "axis" },
     grid: { left: 34, right: 20, top: 24, bottom: 30 },
-    xAxis: { type: "category", data: props.data.map((item) => item.name || item.label), axisLabel: { color: textColor } },
+    xAxis: {
+      type: "category",
+      data: props.data.map((item) => item.name || item.label),
+      axisLabel: { color: textColor },
+    },
     yAxis: { type: "value", axisLabel: { color: textColor } },
     series: [
       {
@@ -86,26 +107,42 @@ function buildOption() {
 }
 
 function renderChart() {
-  // DOM 不存在或没有数据时不初始化图表，避免 ECharts 报错。
-  if (!chartRef.value || !hasData.value) return;
+  // 没有数据或画布被 v-if 移除时释放实例，避免下次复用已脱离文档的旧 DOM。
+  if (!chartRef.value || !hasData.value) {
+    chart?.dispose();
+    chart = null;
+    return;
+  }
+  if (chart && chart.getDom() !== chartRef.value) {
+    chart.dispose();
+    chart = null;
+  }
   // ||= 表示 chart 没有初始化时才执行 echarts.init，避免重复创建实例。
   chart ||= echarts.init(chartRef.value);
   chart.setOption(buildOption(), true);
 }
 
+const resizeChart = () => {
+  chart?.resize();
+};
+
 // 数据变化后重新渲染图表。nextTick 用来等待 Vue 先把 DOM 更新完。
-watch(() => [props.type, props.data], () => nextTick(renderChart), { deep: true });
+watch(
+  () => [props.type, props.data],
+  () => nextTick(renderChart),
+  { deep: true },
+);
 
 onMounted(() => {
   // mounted 阶段 DOM 已经挂载完成，适合初始化第三方图表库。
   nextTick(renderChart);
-  // 窗口大小变化时重新 resize，保证图表自适应布局。
-  window.addEventListener("resize", renderChart);
+  // 窗口大小变化时只调整画布尺寸，不重新构建整份配置。
+  window.addEventListener("resize", resizeChart);
 });
 
 onBeforeUnmount(() => {
   // 组件销毁前清理事件监听和图表实例，避免内存泄漏。
-  window.removeEventListener("resize", renderChart);
+  window.removeEventListener("resize", resizeChart);
   chart?.dispose();
   chart = null;
 });

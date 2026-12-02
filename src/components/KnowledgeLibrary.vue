@@ -32,7 +32,14 @@
       </form>
       <label
         >文件夹
-        <select v-model="folder" @change="preview = null">
+        <select
+          v-model="folder"
+          :disabled="!!busy"
+          @change="
+            preview = null;
+            search = '';
+          "
+        >
           <option v-for="item in folders" :key="item.id" :value="item.id">
             {{ item.name }}
           </option>
