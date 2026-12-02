@@ -1,5 +1,5 @@
-<template>
-  <!-- 项目/会话树组件：负责展示项目空间、会话列表、创建/重命名/删除等操作入口。 -->
+﻿<template>
+  <!-- 档案/会话树组件：负责展示应聘档案、会话列表、创建/重命名/删除等操作入口。 -->
   <div class="workspace-section">
     <form
       v-if="showProjectForm"
@@ -10,8 +10,8 @@
       <input
         v-model.trim="projectName"
         class="text-input"
-        aria-label="岗位空间名称"
-        placeholder="空间名称，例如：阿里前端面试"
+        aria-label="档案名称"
+        placeholder="档案名称，例如：阿里前端面试"
       />
       <select v-model="projectRole" class="text-input" aria-label="目标岗位">
         <option value="">暂不设置岗位</option>
@@ -53,15 +53,15 @@
           type="submit"
           :disabled="!projectName"
         >
-          创建项目
+          创建档案
         </button>
       </div>
     </form>
 
-    <!-- 有项目后，按“项目 -> 会话”的树形结构展示。 -->
+    <!-- 有档案后，按档案 -> 会话的树形结构展示。 -->
     <div class="workspace-tree">
       <div v-if="!visibleProjects.length" class="mini-empty-card">
-        暂无岗位空间，创建项目后即可开始会话。
+        暂无应聘档案，创建档案后即可开始会话。
       </div>
       <article
         v-for="project in visibleProjects"
@@ -83,22 +83,29 @@
             :aria-expanded="isProjectOpen(project)"
             @click="toggleProjectOpen(project)"
           >
-            {{ isProjectOpen(project) ? "⌄" : ">" }}
+            <component :is="isProjectOpen(project) ? ArrowDown : ArrowRight" />
           </button>
           <button
             class="workspace-item-main"
             type="button"
-            :title="project.name"
+            :title="buildProjectTitle(project)"
             @click="toggleProjectOpen(project)"
           >
-            <StarFilled
-              v-if="project.pinned"
-              class="workspace-pinned-icon"
-              aria-label="已置顶"
-            />
-            <strong>{{ project.name }}</strong>
+            <strong class="wp-name">{{ project.name }}</strong>
+            <template v-if="project.role_name && project.role_name !== '未设置岗位'">
+              <span class="wp-meta wp-role">{{ project.role_name }}</span>
+            </template>
+            <span
+              :class="[
+                'wp-meta',
+                'wp-score',
+                project.latest_score == null ? 'is-empty' : '',
+              ]"
+            >
+              {{ project.latest_score == null ? "暂无得分" : `${project.latest_score} 分` }}
+            </span>
           </button>
-          <!-- 项目工具栏：只在悬停或正在新建会话时显示，避免侧边栏过挤。 -->
+          <!-- 档案工具栏：只在悬停或正在新建会话时显示，避免侧边栏过挤。 -->
           <div class="project-action-cluster">
             <button
               class="icon-tool-button"
@@ -113,45 +120,28 @@
             </button>
             <button
               class="icon-tool-button"
-              :title="project.pinned ? '取消置顶项目' : '置顶项目'"
+              :title="project.pinned ? '取消置顶档案' : '置顶档案'"
               @click="emit('toggle-pin-project', project.id)"
             >
               <StarFilled v-if="project.pinned" /><Star v-else />
             </button>
             <button
               class="icon-tool-button"
-              title="编辑岗位空间"
-              aria-label="编辑岗位空间"
+              title="编辑档案"
+              aria-label="编辑档案"
               @click="beginEditProject(project)"
             >
               <EditPen />
             </button>
             <button
               class="icon-tool-button danger"
-              title="删除项目"
-              aria-label="删除项目"
+              title="删除档案"
+              aria-label="删除档案"
               @click="emit('delete-project', project.id)"
             >
               <Delete />
             </button>
           </div>
-        </div>
-
-        <div class="workspace-project-summary">
-          <span class="workspace-project-role">
-            {{ project.role_name || "未设置岗位" }}
-          </span>
-          <span
-            :class="[
-              'workspace-project-score',
-              project.latest_score === null ||
-              project.latest_score === undefined
-                ? 'is-empty'
-                : '',
-            ]"
-          >
-            {{ formatProjectScore(project.latest_score) }}
-          </span>
         </div>
 
         <form
@@ -162,8 +152,8 @@
           <input
             v-model.trim="editingProjectName"
             class="text-input"
-            aria-label="岗位空间名称"
-            placeholder="输入岗位空间名称"
+            aria-label="档案名称"
+            placeholder="输入档案名称"
           />
           <select
             v-model="editingProjectRole"
@@ -269,11 +259,6 @@
               @click="emit('activate-conversation', conversation.id)"
             >
               <div class="conversation-chip-main">
-                <StarFilled
-                  v-if="conversation.pinned"
-                  class="workspace-pinned-icon"
-                  aria-label="已置顶"
-                />
                 <strong>{{ conversation.name }}</strong>
               </div>
             </button>
@@ -344,6 +329,8 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import {
+  ArrowDown,
+  ArrowRight,
   Delete,
   EditPen,
   Plus,
@@ -510,7 +497,24 @@ function toggleProjectOpen(project) {
   };
 }
 
-// 校验并提交完整岗位空间表单，真正的创建由父组件调用后端接口。
+/**
+ * 组装项目卡片的悬浮标题，把岗位、公司、城市和得分集中到 tooltip。
+ * @param {Object} project 项目对象
+ * @returns {string} 悬浮提示文案
+ */
+const buildProjectTitle = (project) => {
+  const parts = [project.name];
+  const role = project.role_name && project.role_name !== "未设置岗位"
+    ? project.role_name
+    : "";
+  const org = [project.company, project.city].filter(Boolean).join(" · ");
+  if (role) parts.push(`岗位：${role}`);
+  if (org) parts.push(`地点：${org}`);
+  if (project.latest_score != null) parts.push(`最近得分：${project.latest_score}`);
+  return parts.join("｜");
+};
+
+// 校验并提交完整档案表单，真正的创建由父组件调用后端接口。
 const submitProject = () => {
   if (!projectName.value) return;
   emit(
@@ -532,8 +536,8 @@ const submitProject = () => {
 };
 
 /**
- * 进入编辑态并复制当前岗位空间信息，避免直接修改 props。
- * @param {Object} project 待编辑项目
+ * 进入编辑态并复制当前档案信息，避免直接修改 props。
+ * @param {Object} project 待编辑档案
  * @returns {void}
  */
 const beginEditProject = (project) => {
@@ -557,8 +561,8 @@ const cancelProjectEdit = () => {
 };
 
 /**
- * 提交岗位空间名称和岗位信息修改。
- * @param {string} projectId 项目 ID
+ * 提交档案名称和岗位信息修改。
+ * @param {string} projectId 档案 ID
  * @returns {void}
  */
 const submitProjectRename = (projectId) => {

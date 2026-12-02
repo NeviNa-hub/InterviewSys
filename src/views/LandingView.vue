@@ -4,10 +4,22 @@
       <div class="landing-copy">
         <div class="entry-eyebrow">智能面试辅导场景的前后端完整 Web 系统</div>
         <h1>今天想从哪个方向开始准备？</h1>
-        <p>你可以先做一次技术问答热身，也可以直接进入模拟面试，或者回看已有的面试报告继续复盘。</p>
+        <p>
+          你可以先做一次技术问答热身，也可以直接进入模拟面试，或者回看已有的面试报告继续复盘。
+        </p>
         <div class="landing-actions">
-          <button class="primary-button compact-button" @click="emit('open-mode', 'qa')">进入技术问答</button>
-          <button class="ghost-button compact-button" @click="emit('open-mode', 'interview')">进入模拟面试</button>
+          <button
+            class="primary-button compact-button"
+            @click="emit('open-mode', 'qa')"
+          >
+            进入技术问答
+          </button>
+          <button
+            class="ghost-button compact-button"
+            @click="emit('open-mode', 'interview')"
+          >
+            进入模拟面试
+          </button>
         </div>
       </div>
       <div class="landing-summary-card">
@@ -22,7 +34,7 @@
           </article>
           <article>
             <strong>{{ projectCount }}</strong>
-            <span>项目空间</span>
+            <span>应聘档案</span>
           </article>
           <article>
             <strong>{{ conversationCount }}</strong>
@@ -50,15 +62,35 @@
     <div class="landing-guide-grid">
       <article class="landing-guide-card">
         <h3>推荐起步问题</h3>
-        <button class="recommend-chip" @click="emit('quick-question', '请解释一下 Redis 的持久化机制')">Redis 持久化机制</button>
-        <button class="recommend-chip" @click="emit('quick-question', '请讲一下 HTTP 和 HTTPS 的区别')">HTTP 和 HTTPS 的区别</button>
-        <button class="recommend-chip" @click="emit('quick-question', '请解释一下 Vue3 的响应式原理')">Vue3 响应式原理</button>
+        <button
+          class="recommend-chip"
+          @click="emit('quick-question', '请解释一下 Redis 的持久化机制')"
+        >
+          Redis 持久化机制
+        </button>
+        <button
+          class="recommend-chip"
+          @click="emit('quick-question', '请讲一下 HTTP 和 HTTPS 的区别')"
+        >
+          HTTP 和 HTTPS 的区别
+        </button>
+        <button
+          class="recommend-chip"
+          @click="emit('quick-question', '请解释一下 Vue3 的响应式原理')"
+        >
+          Vue3 响应式原理
+        </button>
       </article>
 
       <article class="landing-guide-card">
         <h3>推荐岗位方向</h3>
         <div class="landing-role-list">
-          <button v-for="role in roleOptions.slice(0, 6)" :key="role" class="recommend-chip" @click="emit('open-role', role)">
+          <button
+            v-for="role in roleOptions.slice(0, 6)"
+            :key="role"
+            class="recommend-chip"
+            @click="emit('open-role', role)"
+          >
             {{ role }}
           </button>
         </div>
@@ -66,7 +98,9 @@
 
       <article class="landing-guide-card">
         <h3>下一步建议</h3>
-        <p>先选一个项目空间，再为不同岗位或不同面试主题创建独立会话，会更方便长期整理。</p>
+        <p>
+          先建一个应聘档案，再为不同岗位或面试主题创建独立会话，会更方便长期整理。
+        </p>
       </article>
     </div>
   </section>

@@ -111,7 +111,7 @@
         </div>
       </section>
 
-      <!-- 项目空间：项目和会话都来自后端/Pinia 状态，这里只负责展示和触发创建、重命名、删除等事件。 -->
+      <!-- 应聘档案：档案和会话都来自后端/Pinia 状态，这里只负责展示和触发创建、重命名、删除等事件。 -->
       <section class="sidebar-section workspace-section-wrap">
         <div v-if="isTyping" class="mini-tip">
           回答生成中，请停止或等待完成后切换会话。
@@ -123,7 +123,7 @@
               :aria-expanded="expandedSections.workspace"
               @click="toggleSection('workspace')"
             >
-              <span>岗位空间</span>
+              <span>应聘档案</span>
               <ArrowRight class="section-chevron" aria-hidden="true" />
             </button>
             <div class="sidebar-create-menu">
@@ -146,7 +146,7 @@
                     showCreateMenu = false;
                   "
                 >
-                  新建项目
+                  新建档案
                 </button>
                 <button
                   type="button"
@@ -314,7 +314,7 @@ const props = defineProps({
   workspace: { type: Object, required: true },
   // 待导入的知识库文件，用于在侧栏展示选择结果，由父组件维护。
   knowledgeFiles: { type: Array, default: () => [] },
-  // 岗位空间表单的可选目标岗位，由后端岗位配置统一下发。
+  // 应聘档案表单的可选目标岗位，由后端岗位配置统一下发。
   roleOptions: { type: Array, default: () => [] },
   langsmith: { type: Object, required: true },
   langsmithStatus: { type: String, default: "" },
@@ -393,9 +393,9 @@ function toggleSection(key) {
 // forward 函数只是事件转发：子组件 WorkspaceExplorer 抛事件，本组件再继续抛给 App.vue。
 // 这样可以保持组件层级清晰，不让深层组件直接知道全局业务逻辑。
 /**
- * 转发岗位空间编辑事件及完整岗位信息。
- * @param {string} projectId 项目 ID
- * @param {Object} payload 空间名称与岗位信息
+ * 转发应聘档案编辑事件及完整岗位信息。
+ * @param {string} projectId 档案 ID
+ * @param {Object} payload 档案名称与岗位信息
  * @param {(success: boolean) => void} done 更新结果回调
  * @returns {void}
  */
@@ -404,8 +404,8 @@ function forwardRenameProject(projectId, payload, done) {
 }
 
 /**
- * 转发岗位空间创建事件及完整岗位信息。
- * @param {Object} payload 空间名称与岗位信息
+ * 转发应聘档案创建事件及完整岗位信息。
+ * @param {Object} payload 档案名称与岗位信息
  * @param {(success: boolean) => void} done 创建结果回调
  * @returns {void}
  */

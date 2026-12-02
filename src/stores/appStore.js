@@ -44,7 +44,7 @@ export const useAppStore = defineStore("app", {
 
     // 历史面试和工作区是“产品化”的核心状态：
     // - historyRecords：历史面试报告列表。
-    // - workspace：项目空间、会话列表、当前激活项目和会话。
+    // - workspace：应聘档案、会话列表、当前激活档案和会话。
     historyRecords: [],
     selectedHistoryRecord: DEFAULT_HISTORY_DETAIL,
     workspace: { ...DEFAULT_WORKSPACE },

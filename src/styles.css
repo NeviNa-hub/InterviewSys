@@ -285,7 +285,6 @@ select {
 
 .primary-button:hover,
 .ghost-button:hover,
-.mode-button:hover,
 .send-button:hover,
 .stop-button:hover,
 .text-button:hover {
@@ -312,6 +311,12 @@ button:disabled {
   border: 1px solid #d9e8f8;
   text-align: left;
   font-weight: 700;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease, color 120ms ease;
+}
+
+.mode-button:hover {
+  background: #f3f8fd;
+  border-color: #c5daee;
 }
 
 .mode-button.active {
@@ -796,51 +801,88 @@ button:disabled {
 
 .workspace-tree {
   display: grid;
-  gap: 0.75rem;
-  margin-top: 0.7rem;
+  gap: 0.55rem;
+  margin-top: 0.6rem;
 }
 
 .workspace-project-card {
-  border-radius: 18px;
-  padding: 0.9rem;
+  padding: 0.25rem 0.4rem;
+  border-radius: 8px;
   border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.72);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  background: transparent;
+  transition: background 0.16s ease, border-color 0.16s ease;
 }
 
 .workspace-project-card.active {
-  border-color: #bfd8f5;
-  box-shadow: 0 18px 36px rgba(64, 112, 160, 0.16);
+  background: rgba(238, 246, 255, 0.7);
+  border-color: transparent;
 }
 
 .workspace-project-card.hovering {
-  border-color: #74adf6;
-  box-shadow: 0 0 0 1px rgba(116, 173, 246, 0.32), 0 14px 30px rgba(71, 132, 204, 0.18);
-  background: rgba(246, 251, 255, 0.96);
+  background: rgba(246, 251, 255, 0.7);
+  border-color: transparent;
 }
 
 .workspace-item-row {
   display: flex;
-  gap: 0.4rem;
-  align-items: flex-start;
+  gap: 0.3rem;
+  align-items: center;
 }
 
 .workspace-item-main {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
   text-align: left;
   background: transparent;
+  padding: 0.18rem 0.25rem;
+  margin: 0 -0.25rem;
+  border-radius: 6px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.workspace-item-main:hover {
+  background: rgba(116, 173, 246, 0.08);
+}
+
+.workspace-item-main .wp-name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--heading-text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workspace-item-main .wp-meta {
+  flex: none;
+  max-width: 7rem;
   padding: 0;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.workspace-item-main strong,
-.workspace-item-main span {
-  display: block;
+.workspace-item-main .wp-role {
+  color: #6b8bb0;
+  font-weight: 400;
 }
 
-.workspace-item-main span {
-  margin-top: 0.15rem;
-  color: var(--subtle-text);
-  font-size: 0.82rem;
+.workspace-item-main .wp-score {
+  color: #444;
+  font-weight: 600;
+}
+
+.workspace-item-main .wp-score.is-empty {
+  color: #b5beca;
+  font-weight: 400;
+  max-width: none;
 }
 
 .workspace-item-tools,
@@ -851,23 +893,26 @@ button:disabled {
 }
 
 .workspace-tools-popover {
-  margin-top: 0.55rem;
-  padding: 0.45rem 0.55rem;
-  border-radius: 14px;
-  border: 1px solid #d7e8fb;
-  background: rgba(246, 250, 255, 0.96);
-  box-shadow: 0 10px 22px rgba(56, 102, 155, 0.12);
+  margin-top: 0.4rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 10px;
+  border: 1px solid #dfe8f2;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(56, 102, 155, 0.1);
 }
 
 .workspace-conversations {
   display: grid;
-  gap: 0.55rem;
-  margin-top: 0.8rem;
+  gap: 0.2rem;
+  margin-top: 0.3rem;
+  margin-left: 1.2rem;
+  padding-left: 0.55rem;
+  border-left: 1px solid rgba(186, 204, 224, 0.5);
 }
 
 .conversation-item {
   display: grid;
-  gap: 0.38rem;
+  gap: 0.2rem;
 }
 
 .conversation-chip {
@@ -875,22 +920,21 @@ button:disabled {
   justify-content: space-between;
   gap: 0.5rem;
   width: 100%;
-  padding: 0.7rem 0.8rem;
-  border-radius: 16px;
-  border: 1px solid #dbe8f8;
-  background: #fff;
+  padding: 0.35rem 0.45rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
   text-align: left;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  font-size: 0.8rem;
+  transition: background 0.16s ease;
 }
 
-.conversation-item.hovering .conversation-chip,
 .conversation-chip:hover {
-  border-color: #74adf6;
-  box-shadow: 0 0 0 1px rgba(116, 173, 246, 0.28), 0 12px 24px rgba(71, 132, 204, 0.16);
+  background: rgba(116, 173, 246, 0.1);
 }
 
 .conversation-chip.active {
-  background: linear-gradient(135deg, #eef6ff 0%, #dcecff 100%);
+  background: rgba(238, 246, 255, 0.8);
 }
 
 .conversation-chip-main strong,
@@ -3119,19 +3163,28 @@ button:disabled {
 }
 
 .workspace-project-toggle {
-  width: 28px;
-  height: 34px;
+  width: 22px;
+  height: 22px;
   flex: none;
   border: 0;
-  border-radius: 10px;
+  border-radius: 6px;
   color: #8b95a4;
   background: transparent;
   cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: color 0.14s ease, background 0.14s ease, transform 0.14s ease;
+}
+
+.workspace-project-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.14s ease;
 }
 
 .workspace-project-toggle:hover {
   color: #256fb3;
-  background: #eef5fd;
+  background: rgba(37, 111, 179, 0.08);
 }
 
 .workspace-item-main {
@@ -3742,6 +3795,24 @@ button:disabled {
   width: 34px;
   height: 34px;
   font-size: 1.15rem;
+  color: #4b5e76;
+  background: #fff;
+  border: 1px solid #d8e3f0;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.report-dialog-header .sidebar-icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.report-dialog-header .sidebar-icon-button:hover {
+  color: #c0392b;
+  border-color: #f3b7b0;
+  background: #fff5f4;
 }
 
 .report-download-dialog-button {
@@ -4260,10 +4331,11 @@ button:disabled {
   --primary-start: #171717;
   --primary-end: #171717;
 }
-#app :is(.main-panel, .landing-shell, .platform-main, .auth-hero, .auth-main) {
+#app :is(.main-panel, .landing-shell, .platform-main) {
   padding-inline: var(--page-gutter);
 }
-#app .auth-page { padding-inline: 0; }
+/* 登录页内边距完全由 AuthPanel 的 scoped 样式控制，
+   不叠加全局 page-gutter 以保证左右留白对称。 */
 .main-panel, .mode-header-shell, .landing-shell, .platform-shell {
   background: #f7f7f6;
 }
@@ -5100,7 +5172,7 @@ button:disabled {
   }
 }
 
-/* 岗位空间：项目卡片补充岗位、最近得分和完整岗位信息表单。 */
+/* 岗位空间：内联表单和 JD 文本域的独立样式。 */
 .sidebar .workspace-project-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -5118,33 +5190,4 @@ button:disabled {
   box-sizing: border-box;
   resize: vertical;
   line-height: 1.5;
-}
-
-.sidebar .workspace-project-summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin: 0 6px 3px 28px;
-  color: #777;
-  font-size: 0.72rem;
-  line-height: 1.4;
-}
-
-.sidebar .workspace-project-role {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.sidebar .workspace-project-score {
-  flex: none;
-  color: #333;
-  font-weight: 700;
-}
-
-.sidebar .workspace-project-score.is-empty {
-  color: #aaa;
-  font-weight: 400;
 }

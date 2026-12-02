@@ -1,18 +1,30 @@
 <template>
-  <section class="interview-page-shell" :class="{ 'is-configuring': showSetupPanel }">
+  <section
+    class="interview-page-shell"
+    :class="{ 'is-configuring': showSetupPanel }"
+  >
     <section v-if="showSetupPanel" class="interview-setup-shell">
       <div class="interview-setup-card">
         <div class="interview-setup-copy">
           <span class="setup-eyebrow">模拟面试配置</span>
           <h2>先确定本轮面试设置</h2>
-          <p>先选岗位，可选上传简历，再选择主题模式。点击开始后，页面会切换成专注的面试工作台。</p>
+          <p>
+            先选岗位，可选上传简历，再选择主题模式。点击开始后，页面会切换成专注的面试工作台。
+          </p>
         </div>
 
         <div class="config-grid">
           <div class="config-item">
             <label for="interview-role">目标岗位</label>
-            <select id="interview-role" class="text-input" :value="selectedRole" @change="emit('update:selectedRole', $event.target.value)">
-              <option v-for="role in roleChoices" :key="role" :value="role">{{ role }}</option>
+            <select
+              id="interview-role"
+              class="text-input"
+              :value="selectedRole"
+              @change="emit('update:selectedRole', $event.target.value)"
+            >
+              <option v-for="role in roleChoices" :key="role" :value="role">
+                {{ role }}
+              </option>
             </select>
           </div>
 
@@ -23,7 +35,9 @@
               class="file-input"
               type="file"
               accept=".pdf,.docx,.txt,.md"
-              @change="emit('resume-file-change', $event.target.files?.[0] || null)"
+              @change="
+                emit('resume-file-change', $event.target.files?.[0] || null)
+              "
             />
             <div class="config-file-meta">
               <span v-if="resumeFile">待上传：{{ resumeFile.name }}</span>
@@ -43,7 +57,10 @@
             <div v-if="resumeFile" class="resume-scope-tip">
               不勾选则仅覆盖当前会话，其他会话仍使用项目默认简历。
             </div>
-            <div v-if="!resumeFile && candidate && candidate.resume_filename" class="config-actions">
+            <div
+              v-if="!resumeFile && candidate && candidate.resume_filename"
+              class="config-actions"
+            >
               <button
                 class="text-button"
                 type="button"
@@ -62,7 +79,10 @@
             <button
               v-for="item in themeCards"
               :key="item.value"
-              :class="['theme-mode-card', themeMode === item.value ? 'active' : '']"
+              :class="[
+                'theme-mode-card',
+                themeMode === item.value ? 'active' : '',
+              ]"
               :data-theme="item.value"
               :aria-pressed="themeMode === item.value"
               @click="emit('update:themeMode', item.value)"
@@ -106,7 +126,6 @@
                   : "开始本轮面试"
             }}
           </button>
-
         </div>
       </div>
     </section>
@@ -115,10 +134,20 @@
       <section class="interview-session-bar">
         <div class="interview-session-meta">
           <span class="session-chip role">岗位：{{ currentRoleLabel }}</span>
-          <span class="session-chip resume">{{ hasResume ? "简历：已上传" : "简历：未上传" }}</span>
-          <span v-if="interviewPlan.length" class="session-chip plan">计划：{{ interviewPlan.length }} 个维度</span>
-          <span v-if="configuredQuestionCount" class="session-chip plan">题量：{{ configuredQuestionCount }} 题</span>
-          <span v-if="candidate && candidate.interview_score" class="session-chip score">得分：{{ candidate.interview_score }} / 100</span>
+          <span class="session-chip resume">{{
+            hasResume ? "简历：已上传" : "简历：未上传"
+          }}</span>
+          <span v-if="interviewPlan.length" class="session-chip plan"
+            >计划：{{ interviewPlan.length }} 个维度</span
+          >
+          <span v-if="configuredQuestionCount" class="session-chip plan"
+            >题量：{{ configuredQuestionCount }} 题</span
+          >
+          <span
+            v-if="candidate && candidate.interview_score"
+            class="session-chip score"
+            >得分：{{ candidate.interview_score }} / 100</span
+          >
         </div>
 
         <div class="interview-session-actions">
@@ -126,29 +155,52 @@
             <input v-model="digitalEnabled" type="checkbox" />
             <span>数字面试官</span>
           </label>
-          <button class="text-button" :disabled="Boolean(loadingAction) || isTyping" @click="showSetupPanel = true">重新配置</button>
+          <button
+            class="text-button"
+            :disabled="Boolean(loadingAction) || isTyping"
+            @click="showSetupPanel = true"
+          >
+            重新配置
+          </button>
           <button
             v-if="candidate && !candidate.interview_finished"
             class="ghost-button interview-end-button"
             :disabled="Boolean(loadingAction) || isTyping"
             @click="emit('end-interview')"
           >
-            {{ loadingAction === "interview-end" ? "结束中..." : "结束本次面试" }}
+            {{
+              loadingAction === "interview-end" ? "结束中..." : "结束本次面试"
+            }}
           </button>
         </div>
       </section>
 
       <section class="interview-stage-shell">
-        <AgentExecutionPanel :events="agentEvents" :running="isTyping" :citations="currentCitations" />
+        <AgentExecutionPanel
+          :events="agentEvents"
+          :running="isTyping"
+          :citations="currentCitations"
+        />
         <section v-if="interviewPlan.length" class="interview-plan-strip">
           <span>本轮面试计划</span>
           <div>
-            <i v-for="item in interviewPlan" :key="item.name || item.focus">{{ item.name || item.focus }}</i>
+            <i v-for="item in interviewPlan" :key="item.name || item.focus">{{
+              item.name || item.focus
+            }}</i>
           </div>
         </section>
-        <div :class="['interview-live-layout', digitalEnabled ? 'with-digital' : '']">
+        <div
+          :class="[
+            'interview-live-layout',
+            digitalEnabled ? 'with-digital' : '',
+          ]"
+        >
           <div class="interview-chat-stage">
-            <WelcomePanel v-if="showWelcome" :title="meta.empty_title || '欢迎开始模拟面试'" :lines="meta.empty_description || []" />
+            <WelcomePanel
+              v-if="showWelcome"
+              :title="meta.empty_title || '欢迎开始模拟面试'"
+              :lines="meta.empty_description || []"
+            />
             <template v-else>
               <!--
                 数字面试官开启后，AI 的文字回复不再用普通 assistant 气泡展示，
@@ -181,13 +233,32 @@
           </div>
         </div>
 
-        <div v-if="candidate && candidate.interview_finished" class="interview-report-stage">
+        <div
+          v-if="candidate && candidate.interview_finished"
+          class="interview-report-stage"
+        >
           <section class="report-panel">
-            <div class="score-card">本次模拟面试得分：{{ candidate.interview_score }} / 100</div>
+            <div class="score-card">
+              本次模拟面试得分：{{ candidate.interview_score }} / 100
+            </div>
             <div class="report-action-row">
               <div class="report-action-left">
-                <button class="primary-button report-button" :disabled="Boolean(loadingAction) || isTyping" @click="emit('generate-report')">
-                  {{ loadingAction === "report" ? "生成中..." : "生成面试报告" }}
+                <button
+                  class="primary-button report-button"
+                  :disabled="
+                    Boolean(loadingAction) ||
+                    isTyping ||
+                    Boolean(candidate.interview_report)
+                  "
+                  @click="emit('generate-report')"
+                >
+                  {{
+                    loadingAction === "report"
+                      ? "生成中..."
+                      : candidate.interview_report
+                        ? "已生成报告"
+                        : "生成面试报告"
+                  }}
                 </button>
                 <button
                   v-if="candidate.interview_report"
@@ -207,25 +278,40 @@
                 下载最新报告
               </a>
             </div>
-            <div v-if="candidate.interview_report_file" class="report-file-meta">
+            <div
+              v-if="candidate.interview_report_file"
+              class="report-file-meta"
+            >
               <div>报告文件：{{ candidate.interview_report_file }}</div>
             </div>
           </section>
         </div>
 
         <footer v-else class="chat-input-shell interview-input-shell">
-          <form class="chat-form" @submit.prevent="isTyping ? emit('stop') : emit('send')">
+          <form
+            class="chat-form"
+            @submit.prevent="isTyping ? emit('stop') : emit('send')"
+          >
             <input
               :value="inputValue"
               class="chat-input"
-              :disabled="!candidate || !candidate.interview_started || isTyping || Boolean(loadingAction)"
+              :disabled="
+                !candidate ||
+                !candidate.interview_started ||
+                isTyping ||
+                Boolean(loadingAction)
+              "
               placeholder="请输入你的回答"
               @input="emit('update:inputValue', $event.target.value)"
             />
             <button
               :class="['send-button', isTyping ? 'stop-mode' : '']"
               type="submit"
-              :disabled="!candidate || !candidate.interview_started || (!isTyping && (Boolean(loadingAction) || !inputValue.trim()))"
+              :disabled="
+                !candidate ||
+                !candidate.interview_started ||
+                (!isTyping && (Boolean(loadingAction) || !inputValue.trim()))
+              "
             >
               {{ isTyping ? "停止" : "发送" }}
             </button>
@@ -234,19 +320,38 @@
       </section>
     </template>
 
-    <div v-if="showReportDialog" class="report-dialog-backdrop" @click.self="showReportDialog = false">
+    <div
+      v-if="showReportDialog"
+      class="report-dialog-backdrop"
+      @click.self="showReportDialog = false"
+    >
       <section class="report-dialog">
         <header class="report-dialog-header">
-          <a class="primary-button report-download-dialog-button" :href="apiUrl('/api/interview/report/download')" download>下载面试报告</a>
-          <button class="sidebar-icon-button" type="button" title="关闭" @click="showReportDialog = false">×</button>
+          <a
+            class="primary-button report-download-dialog-button"
+            :href="apiUrl('/api/interview/report/download')"
+            download
+            >下载面试报告</a
+          >
+          <button
+            class="sidebar-icon-button"
+            type="button"
+            title="关闭"
+            @click="showReportDialog = false"
+          >
+            ×
+          </button>
         </header>
-        <article class="report-dialog-content">{{ candidate?.interview_report }}</article>
+        <article class="report-dialog-content">
+          {{ candidate?.interview_report }}
+        </article>
       </section>
     </div>
   </section>
 </template>
 
 <script setup>
+import { ElMessageBox } from "element-plus";
 import { apiUrl } from "../api/client.js";
 import { computed, ref, watch } from "vue";
 import { THEME_LABELS, THEME_MODES } from "../constants/app.js";
@@ -314,47 +419,79 @@ const emit = defineEmits([
 // 进入面试页面时：未开始或已结束的面试都先展示配置页；
 // 只有历史面试恢复这种显式操作才强制展示已结束的会话。
 const hasActiveInterview = computed(() =>
-  Boolean(props.candidate?.interview_started && !props.candidate?.interview_finished),
+  Boolean(
+    props.candidate?.interview_started && !props.candidate?.interview_finished,
+  ),
 );
 const showSetupPanel = ref(
-  !(props.sessionPreview && props.candidate?.interview_started) && !hasActiveInterview.value,
+  !(props.sessionPreview && props.candidate?.interview_started) &&
+    !hasActiveInterview.value,
 );
 const showReportDialog = ref(false);
 const digitalEnabled = ref(false);
 const saveResumeAsDefault = ref(false);
 
-const hasInterviewSession = computed(() => Boolean(props.candidate && props.candidate.interview_started));
-const hasResume = computed(() => Boolean(props.resumeFile || props.candidate?.resume_filename || props.candidate?.resume_text));
+const hasInterviewSession = computed(() =>
+  Boolean(props.candidate && props.candidate.interview_started),
+);
+const hasResume = computed(() =>
+  Boolean(
+    props.resumeFile ||
+    props.candidate?.resume_filename ||
+    props.candidate?.resume_text,
+  ),
+);
 const roleChoices = computed(() => [
   ...new Set(
-    [...props.roleOptions, props.selectedRole, props.candidate?.project_role_name].filter(
-      (role) => role && role !== "未设置岗位",
-    ),
+    [
+      ...props.roleOptions,
+      props.selectedRole,
+      props.candidate?.project_role_name,
+    ].filter((role) => role && role !== "未设置岗位"),
   ),
 ]);
 const resumeSourceLabel = computed(() =>
   props.candidate?.resume_source === "conversation" ? "会话覆盖" : "项目默认",
 );
 const clearResumeScope = computed(() =>
-  props.candidate?.resume_source === "conversation" ? "conversation" : "project",
+  props.candidate?.resume_source === "conversation"
+    ? "conversation"
+    : "project",
 );
 const clearResumeLabel = computed(() => {
   if (clearResumeScope.value === "project") return "清除项目默认简历";
-  return props.candidate?.project_resume_filename ? "移除覆盖并恢复项目默认" : "清除会话简历";
+  return props.candidate?.project_resume_filename
+    ? "移除覆盖并恢复项目默认"
+    : "清除会话简历";
 });
-const currentRoleLabel = computed(() => props.candidate?.interview_state?.target_role || props.selectedRole || "未设置岗位");
-const interviewPlan = computed(() => props.candidate?.interview_state?.multi_agent?.interview_plan || []);
-const configuredQuestionCount = computed(() => Number(props.candidate?.interview_state?.configured_question_count || 0));
+const currentRoleLabel = computed(
+  () =>
+    props.candidate?.interview_state?.target_role ||
+    props.selectedRole ||
+    "未设置岗位",
+);
+const interviewPlan = computed(
+  () => props.candidate?.interview_state?.multi_agent?.interview_plan || [],
+);
+const configuredQuestionCount = computed(() =>
+  Number(props.candidate?.interview_state?.configured_question_count || 0),
+);
 const themeCards = computed(() => [
   { value: THEME_MODES.SERIOUS, ...THEME_LABELS[THEME_MODES.SERIOUS] },
   { value: THEME_MODES.LIGHT, ...THEME_LABELS[THEME_MODES.LIGHT] },
   { value: THEME_MODES.SPRINT, ...THEME_LABELS[THEME_MODES.SPRINT] },
 ]);
 const latestAssistantMessage = computed(() =>
-  [...props.history].reverse().find((message) => message.role === "assistant" && message.content),
+  [...props.history]
+    .reverse()
+    .find((message) => message.role === "assistant" && message.content),
 );
-const latestAssistantText = computed(() => String(latestAssistantMessage.value?.content || ""));
-const latestAssistantStatus = computed(() => latestAssistantMessage.value?.status || "");
+const latestAssistantText = computed(() =>
+  String(latestAssistantMessage.value?.content || ""),
+);
+const latestAssistantStatus = computed(
+  () => latestAssistantMessage.value?.status || "",
+);
 const displayHistory = computed(() => {
   if (!digitalEnabled.value) {
     return props.history;
@@ -401,30 +538,43 @@ function handleCancelSetup() {
 }
 
 // 清除简历时区分项目默认和会话覆盖，项目级操作需要二次确认。
-const handleClearResume = () => {
-  if (
-    clearResumeScope.value === "project" &&
-    !window.confirm("确认清除项目默认简历吗？继承该简历的其他会话也将不再使用它。")
-  ) {
-    return;
+const handleClearResume = async () => {
+  if (clearResumeScope.value === "project") {
+    try {
+      await ElMessageBox.confirm(
+        "确认清除项目默认简历吗？继承该简历的其他会话也将不再使用它。",
+        "清除默认简历",
+        {
+          confirmButtonText: "确认清除",
+          cancelButtonText: "取消",
+          type: "warning",
+        },
+      );
+    } catch {
+      return;
+    }
   }
   emit("clear-resume", clearResumeScope.value);
 };
 
 // 开始面试前提交简历保存范围，让“设为项目默认”的勾选传递到业务层。
-const handleStartInterview = () => {
-  // 重新开始会重置当前会话的面试记录和得分，已有回答时必须先确认。
+const handleStartInterview = async () => {
   const hasAnswer = props.history.some((message) => message.role === "user");
-  if (
-    hasInterviewSession.value &&
-    hasAnswer &&
-    !window.confirm(
-      "重新开始会清空当前会话的面试记录和得分（已生成的历史报告不受影响），确认继续吗？",
-    )
-  ) {
-    return;
+  if (hasInterviewSession.value && hasAnswer) {
+    try {
+      await ElMessageBox.confirm(
+        "重新开始会清空当前会话的面试记录和得分（已生成的历史报告不受影响），确认继续吗？",
+        "重新开始面试",
+        {
+          confirmButtonText: "确认继续",
+          cancelButtonText: "取消",
+          type: "warning",
+        },
+      );
+    } catch {
+      return;
+    }
   }
-  // 保持配置页可见，由加载状态 watch 在启动成功后再切换到面试工作台。
   emit("start-interview", { saveAsDefault: saveResumeAsDefault.value });
 };
 
@@ -455,12 +605,24 @@ function handleVoiceInput(transcript) {
   box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
   color: #171717;
 }
-.interview-setup-copy { margin-bottom: 22px; }
-.setup-eyebrow { font-size: .75rem; font-weight: 500; color: #333; }
-.interview-setup-copy h2 { font-size: 1.25rem; color: #111; }
-.interview-setup-copy p, .config-file-meta, .setup-info-banner, .digital-toggle-card small {
+.interview-setup-copy {
+  margin-bottom: 22px;
+}
+.setup-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 500;
   color: #333;
-  font-size: .82rem;
+}
+.interview-setup-copy h2 {
+  font-size: 1.25rem;
+  color: #111;
+}
+.interview-setup-copy p,
+.config-file-meta,
+.setup-info-banner,
+.digital-toggle-card small {
+  color: #333;
+  font-size: 0.82rem;
   line-height: 1.55;
 }
 .config-grid {
@@ -469,8 +631,13 @@ function handleVoiceInput(transcript) {
   align-items: start;
   gap: 16px;
 }
-.config-item { min-width: 0; }
-.config-item label, .digital-toggle-card strong { color: #111; }
+.config-item {
+  min-width: 0;
+}
+.config-item label,
+.digital-toggle-card strong {
+  color: #111;
+}
 .config-item :is(select, input) {
   box-sizing: border-box;
   width: 100%;
@@ -493,7 +660,7 @@ function handleVoiceInput(transcript) {
   gap: 7px;
   margin-top: 10px;
   color: #333;
-  font-size: .8rem;
+  font-size: 0.8rem;
   cursor: pointer;
 }
 .config-item .resume-default-option input {
@@ -505,11 +672,17 @@ function handleVoiceInput(transcript) {
 .resume-scope-tip {
   margin-top: 6px;
   color: #666;
-  font-size: .75rem;
+  font-size: 0.75rem;
   line-height: 1.5;
 }
-.interview-theme-picker { margin-top: 24px; }
-.interview-theme-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.interview-theme-picker {
+  margin-top: 24px;
+}
+.interview-theme-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
 .theme-mode-card {
   padding: 14px;
   color: #111;
@@ -517,24 +690,59 @@ function handleVoiceInput(transcript) {
   border-radius: 12px;
   box-shadow: none;
 }
-.theme-mode-card[data-theme="serious"] { background: #eef1f5; }
-.theme-mode-card[data-theme="light"] { background: #f7f1e7; }
-.theme-mode-card[data-theme="sprint"] { background: #eaf2ee; }
-.theme-mode-card.active { border-color: #202020; }
-.theme-mode-card strong, .theme-mode-card span { color: #171717; }
-.digital-toggle-card, .setup-info-banner {
+.theme-mode-card[data-theme="serious"] {
+  background: #eef1f5;
+}
+.theme-mode-card[data-theme="light"] {
+  background: #f7f1e7;
+}
+.theme-mode-card[data-theme="sprint"] {
+  background: #eaf2ee;
+}
+.theme-mode-card.active {
+  border-color: #202020;
+}
+.theme-mode-card strong,
+.theme-mode-card span {
+  color: #171717;
+}
+.digital-toggle-card,
+.setup-info-banner {
   background: #fafaf9;
   border: 1px solid #e3e3df;
   border-radius: 10px;
   padding: 12px 15px;
 }
-.digital-toggle-card { margin-top: 20px; }
-.digital-toggle-card input { accent-color: #171717; }
-.setup-info-banner { border-style: dashed; }
-.interview-setup-actions { display: flex; flex-flow: row wrap; justify-content: flex-end; gap: 8px; }
-.interview-setup-actions button { width: auto; border-radius: 9px; padding: 10px 16px; box-shadow: none; }
-.interview-setup-actions .ghost-button { color: #111; background: white; border: 1px solid #ddd; }
+.digital-toggle-card {
+  margin-top: 20px;
+}
+.digital-toggle-card input {
+  accent-color: #171717;
+}
+.setup-info-banner {
+  border-style: dashed;
+}
+.interview-setup-actions {
+  display: flex;
+  flex-flow: row wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.interview-setup-actions button {
+  width: auto;
+  border-radius: 9px;
+  padding: 10px 16px;
+  box-shadow: none;
+}
+.interview-setup-actions .ghost-button {
+  color: #111;
+  background: white;
+  border: 1px solid #ddd;
+}
 @media (max-width: 700px) {
-  .config-grid, .interview-theme-list { grid-template-columns: 1fr; }
+  .config-grid,
+  .interview-theme-list {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

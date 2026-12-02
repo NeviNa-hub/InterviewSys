@@ -71,6 +71,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
+import { ElMessageBox } from "element-plus";
 import { apiDelete, apiGet, apiPost, apiUrl } from "../api/client.js";
 
 const dialog = ref(null),
@@ -123,8 +124,16 @@ function createFolder() {
     notice.value = "文件夹已创建";
   });
 }
-function removeFolder() {
-  if (!window.confirm("删除当前空文件夹？")) return;
+async function removeFolder() {
+  try {
+    await ElMessageBox.confirm("删除当前空文件夹？", "删除文件夹", {
+      confirmButtonText: "确认删除",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
+  }
   perform("正在删除文件夹…", async () => {
     await apiDelete("/api/knowledge/folders/" + folder.value);
     folder.value = 0;
@@ -163,8 +172,20 @@ function view(item) {
     };
   });
 }
-function remove(item) {
-  if (!window.confirm("删除文件「" + item.name + "」及其知识库索引？")) return;
+async function remove(item) {
+  try {
+    await ElMessageBox.confirm(
+      "删除文件「" + item.name + "」及其知识库索引？",
+      "删除文件",
+      {
+        confirmButtonText: "确认删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+  } catch {
+    return;
+  }
   perform("正在删除…", async () => {
     await apiDelete("/api/knowledge/files/" + item.id);
     if (preview.value?.id === item.id) preview.value = null;

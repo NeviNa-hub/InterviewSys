@@ -140,7 +140,7 @@
         <!-- 模拟面试模式：岗位选择、简历上传、数字面试官、面试聊天和报告生成。 -->
         <InterviewView
           v-else-if="mode === INTERVIEW_MODE"
-          :key="workspace.active_conversation_id"
+          :key="`interview-${mode}-${workspace.active_conversation_id}`"
           :candidate="candidate"
           :role-options="meta.role_options"
           :selected-role="selectedRole"
@@ -193,6 +193,7 @@
 
 <script setup>
 const isDemo = import.meta.env.VITE_INTERVIEW_DEMO;
+import { ElMessageBox } from "element-plus";
 import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "./constants.js";
@@ -336,6 +337,30 @@ function syncModeFromRoute() {
 // 切换模式时不仅要改路由，也要把当前会话 preferred_mode 同步给后端，方便下次恢复。
 async function openMode(targetMode) {
   if (isTyping.value || loadingAction.value) return;
+
+  // 面试进行中离开拦截：用户确认则先结束面试再跳转，取消则留在当前页面。
+  if (
+    mode.value === INTERVIEW_MODE &&
+    targetMode !== INTERVIEW_MODE &&
+    candidate.value?.interview_started &&
+    !candidate.value?.interview_finished
+  ) {
+    try {
+      await ElMessageBox.confirm(
+        "当前有一场面试正在进行中，离开此页面将自动结束本次面试，确定继续吗？",
+        "离开面试",
+        {
+          confirmButtonText: "离开并结束",
+          cancelButtonText: "留在面试",
+          type: "warning",
+        },
+      );
+    } catch {
+      return;
+    }
+    await endInterview();
+  }
+
   // 普通进入任何工作台模式都不再强制展示已结束的面试会话。
   interviewSessionPreview.value = false;
   if (targetMode === INTERVIEW_MODE) {
@@ -382,8 +407,8 @@ async function handleGuideChoose(targetMode) {
 }
 
 /**
- * 创建岗位空间，并通过回调通知表单是否成功。
- * @param {Object} payload 空间名称与岗位信息
+ * 创建应聘档案，并通过回调通知表单是否成功。
+ * @param {Object} payload 档案名称与岗位信息
  * @param {(success: boolean) => void} done 创建结果回调
  * @returns {Promise<void>}
  */
@@ -405,9 +430,9 @@ async function handleActivateProject(projectId) {
 }
 
 /**
- * 更新岗位空间，并保留编辑表单的成败状态。
- * @param {string} projectId 项目 ID
- * @param {Object} payload 空间名称与岗位信息
+ * 更新应聘档案，并保留编辑表单的成败状态。
+ * @param {string} projectId 档案 ID
+ * @param {Object} payload 档案名称与岗位信息
  * @param {(success: boolean) => void} done 更新结果回调
  * @returns {Promise<void>}
  */
@@ -425,8 +450,19 @@ async function handleTogglePinProject(projectId) {
 }
 
 async function handleDeleteProject(projectId) {
-  if (!window.confirm("确认删除这个项目吗？项目下的会话状态会一起移除。"))
+  try {
+    await ElMessageBox.confirm(
+      "确认删除这个档案吗？档案下的会话状态会一起移除。",
+      "删除档案",
+      {
+        confirmButtonText: "确认删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+  } catch {
     return;
+  }
   await app.deleteProject(projectId);
   if (route.name !== "landing") {
     await router.push(`/workspace/${app.mode.value}`);
@@ -471,10 +507,19 @@ async function handleTogglePinConversation(conversationId) {
 }
 
 async function handleDeleteConversation(conversationId) {
-  if (
-    !window.confirm("确认删除这个会话吗？该会话下的问答和面试状态会一并移除。")
-  )
+  try {
+    await ElMessageBox.confirm(
+      "确认删除这个会话吗？该会话下的问答和面试状态会一并移除。",
+      "删除会话",
+      {
+        confirmButtonText: "确认删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+  } catch {
     return;
+  }
   await app.deleteConversation(conversationId);
   if (route.name !== "landing") {
     await router.push(`/workspace/${app.mode.value}`);

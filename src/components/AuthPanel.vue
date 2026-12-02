@@ -283,7 +283,7 @@ function handlePasswordInput(event) {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  padding: 2.5rem clamp(2rem, 4.5vw, 5rem);
+  padding: 4rem clamp(7rem, 3vw, 7rem);
   border-right: 1px solid #edf1f5;
 }
 
@@ -340,11 +340,11 @@ function handlePasswordInput(event) {
   min-width: 0;
   display: grid;
   place-items: center;
-  padding: 2rem clamp(2rem, 5vw, 5rem);
+  padding: 1.5rem clamp(1.2rem, 3vw, 3rem);
 }
 
 .auth-card {
-  width: min(400px, 100%);
+  width: min(380px, 100%);
 }
 
 .auth-card h2 {

@@ -371,6 +371,7 @@
 
 <script setup>
 import { computed, defineComponent, h, onMounted, reactive, ref, watch } from "vue";
+import { ElMessageBox } from "element-plus";
 import { useRoute, useRouter } from "vue-router";
 import ChartCard from "../components/ChartCard.vue";
 import PanelSkeleton from "../components/PanelSkeleton.vue";
@@ -565,7 +566,15 @@ function organizationName(id) {
 }
 
 async function saveRole(user) {
-  if (!window.confirm(`确认将 ${user.email} 调整为 ${roleDrafts[user.id]} 吗？`)) return;
+  try {
+    await ElMessageBox.confirm(`确认将 ${user.email} 调整为 ${roleDrafts[user.id]} 吗？`, "调整角色", {
+      confirmButtonText: "确认调整",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
+  }
   await platform.updateRole(user.id, roleDrafts[user.id], organizationDrafts[user.id]);
 }
 

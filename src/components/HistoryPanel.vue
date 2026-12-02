@@ -170,6 +170,7 @@
 
 <script setup>
 import { computed, ref } from "vue";
+import { ElMessageBox } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
 import { apiUrl } from "../api/client.js";
 import ChatHistory from "./ChatHistory.vue";
@@ -273,10 +274,17 @@ const reportSummary = computed(() => {
   return text.length > 180 ? `${text.slice(0, 180)}…` : text;
 });
 
-/** @param {string} recordId 历史面试 ID @returns {void} */
-const confirmRestore = (recordId) => {
-  if (window.confirm("恢复后会替换当前会话的面试内容，确定继续吗？")) {
-    emit("restore-record", recordId);
+/** @param {string} recordId 历史面试 ID @returns {Promise<void>} */
+const confirmRestore = async (recordId) => {
+  try {
+    await ElMessageBox.confirm("恢复后会替换当前会话的面试内容，确定继续吗？", "恢复历史面试", {
+      confirmButtonText: "确认恢复",
+      cancelButtonText: "取消",
+      type: "warning",
+    });
+  } catch {
+    return;
   }
+  emit("restore-record", recordId);
 };
 </script>
