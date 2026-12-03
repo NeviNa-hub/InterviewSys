@@ -209,11 +209,13 @@
         </div>
 
         <div class="interview-session-actions">
-          <label class="digital-session-toggle">
+          <!-- 从项目空间打开面试记录时是查看态，不提供数字面试官和重新配置。 -->
+          <label v-if="!sessionPreview" class="digital-session-toggle">
             <input v-model="digitalEnabled" type="checkbox" />
             <span>数字面试官</span>
           </label>
           <button
+            v-if="!sessionPreview"
             class="text-button"
             :disabled="Boolean(loadingAction) || isTyping"
             @click="showSetupPanel = true"
@@ -239,13 +241,25 @@
           :running="isTyping"
           :citations="currentCitations"
         />
-        <section v-if="interviewPlan.length" class="interview-plan-strip">
-          <span>本轮面试计划</span>
-          <div>
-            <i v-for="item in interviewPlan" :key="item.name || item.focus">{{
-              item.name || item.focus
-            }}</i>
-          </div>
+        <!-- 查看已有面试记录时展示本轮计划明细；模拟面试入口进行中的面试不展示。 -->
+        <section
+          v-if="sessionPreview && interviewPlan.length"
+          class="interview-plan-strip"
+        >
+          <span class="interview-plan-label">本轮面试计划</span>
+          <span class="interview-plan-summary-text">
+            {{ interviewPlanText }}
+          </span>
+          <el-button
+            class="interview-plan-detail-button"
+            link
+            type="primary"
+            :icon="View"
+            aria-haspopup="dialog"
+            @click="showPlanDialog = true"
+          >
+            查看详情
+          </el-button>
         </section>
         <div
           :class="[
@@ -296,11 +310,27 @@
           class="interview-report-stage"
         >
           <section class="report-panel">
-            <div class="score-card">
-              本次模拟面试得分：{{ candidate.interview_score }} / 100
-            </div>
             <div class="report-action-row">
-              <div class="report-action-left">
+              <div class="score-card">
+                本次模拟面试得分：{{ candidate.interview_score }} / 100
+              </div>
+              <div class="report-action-group">
+                <a
+                  v-if="candidate.interview_report_file"
+                  class="text-button report-download-link"
+                  :href="apiUrl('/api/interview/report/download')"
+                  download
+                >
+                  下载最新报告
+                </a>
+                <button
+                  v-if="candidate.interview_report"
+                  class="ghost-button report-view-button"
+                  type="button"
+                  @click="showReportDialog = true"
+                >
+                  查看面试报告
+                </button>
                 <button
                   class="primary-button report-button"
                   :disabled="
@@ -318,23 +348,7 @@
                         : "生成面试报告"
                   }}
                 </button>
-                <button
-                  v-if="candidate.interview_report"
-                  class="ghost-button report-view-button"
-                  type="button"
-                  @click="showReportDialog = true"
-                >
-                  查看面试报告
-                </button>
               </div>
-              <a
-                v-if="candidate.interview_report_file"
-                class="text-button report-download-link"
-                :href="apiUrl('/api/interview/report/download')"
-                download
-              >
-                下载最新报告
-              </a>
             </div>
             <div
               v-if="candidate.interview_report_file"
@@ -396,11 +410,30 @@
         {{ candidate?.interview_report }}
       </article>
     </el-dialog>
+
+    <el-dialog
+      v-model="showPlanDialog"
+      :title="`本轮面试计划（${interviewPlan.length} 个维度）`"
+      width="min(720px, 92vw)"
+      class="plan-dialog-shell"
+      align-center
+    >
+      <ul class="plan-dialog-list">
+        <li
+          v-for="(item, index) in interviewPlan"
+          :key="`${item.name || item.focus}-${index}`"
+        >
+          <span class="plan-dialog-index">{{ index + 1 }}</span>
+          <span>{{ item.name || item.focus }}</span>
+        </li>
+      </ul>
+    </el-dialog>
   </section>
 </template>
 
 <script setup>
 import { ElMessageBox } from "element-plus";
+import { View } from "@element-plus/icons-vue";
 import { apiUrl } from "../api/client.js";
 import { computed, ref, watch } from "vue";
 import { THEME_LABELS, THEME_MODES } from "../constants/app.js";
@@ -467,8 +500,8 @@ const emit = defineEmits([
 
 // 纯页面展示状态和后端业务状态要分开理解。
 // showSetupPanel 只是 UI 状态，不等于真正的 interview_state。
-// 进入面试页面时：未开始或已结束的面试都先展示配置页；
-// 只有历史面试恢复这种显式操作才强制展示已结束的会话。
+// 侧栏进入面试模式时先展示配置项；从会话或历史记录打开已有面试内容时直接展示会话。
+// 需要回到进行中的面试时由配置页按钮返回。
 const hasActiveInterview = computed(() =>
   Boolean(
     props.candidate?.interview_started && !props.candidate?.interview_finished,
@@ -478,11 +511,9 @@ const hasActiveInterview = computed(() =>
 const isPreparing = computed(() =>
   ["interview-start", "resume"].includes(props.loadingAction),
 );
-const showSetupPanel = ref(
-  !(props.sessionPreview && props.candidate?.interview_started) &&
-    !hasActiveInterview.value,
-);
+const showSetupPanel = ref(!props.sessionPreview);
 const showReportDialog = ref(false);
+const showPlanDialog = ref(false);
 const digitalEnabled = ref(false);
 const saveResumeAsDefault = ref(false);
 
@@ -528,6 +559,13 @@ const currentRoleLabel = computed(
 const interviewPlan = computed(
   () => props.candidate?.interview_state?.multi_agent?.interview_plan || [],
 );
+// 单行展示用：把计划维度拼成一段文本，超出部分由 CSS 截断成省略号。
+const interviewPlanText = computed(() =>
+  interviewPlan.value
+    .map((item) => item.name || item.focus)
+    .filter(Boolean)
+    .join("、"),
+);
 const configuredQuestionCount = computed(() =>
   Number(props.candidate?.interview_state?.configured_question_count || 0),
 );
@@ -561,22 +599,15 @@ const displayHistory = computed(() => {
   return props.history.filter((message) => message.role !== "assistant");
 });
 
-// watch 适合做“状态变化 -> 触发副作用”的逻辑。
-// 这里只在会话状态真正变化时切换面板，首次进入的展示由 showSetupPanel 的初始值决定。
-watch(
-  () => props.candidate?.interview_started,
-  (nextValue) => {
-    showSetupPanel.value = !nextValue;
-  },
-);
-
-// 恢复历史面试时，编排层会先切到面试模式，App.vue 随后才把 sessionPreview 置为 true。
-// 这里监听 preview 变化，确保恢复后直接展示面试会话与报告，而不是停留在配置页。
+// sessionPreview 表示本次进入是查看已有面试会话；侧栏模式入口会把它置回 false。
+// 这里同步切换配置页与会话页，确保两种入口始终展示对应的内容。
 watch(
   () => props.sessionPreview,
   (preview) => {
-    if (preview && props.candidate?.interview_started) {
-      showSetupPanel.value = false;
+    showSetupPanel.value = !preview;
+    // 查看态不提供数字面试官开关，同时关闭数字人展示，避免出现无法关闭的面试官。
+    if (preview) {
+      digitalEnabled.value = false;
     }
   },
 );

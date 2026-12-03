@@ -506,7 +506,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 0.3rem 0 1.2rem;
+  padding: 1rem 0 1.2rem;
 }
 
 .load-more-button {
@@ -1336,34 +1336,6 @@ button:disabled {
   overflow: hidden;
 }
 
-.interview-plan-strip {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 0.7rem;
-  margin: 0 0 0.7rem;
-  padding: 0.72rem 0.9rem;
-  border: 1px solid #dce8f8;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.86);
-  box-shadow: 0 10px 22px rgba(58, 102, 153, 0.06);
-}
-
-.interview-plan-strip > span {
-  flex: none;
-  color: #1f4f7d;
-  font-size: 0.85rem;
-  font-weight: 900;
-}
-
-.interview-plan-strip > div {
-  min-width: 0;
-  display: flex;
-  gap: 0.45rem;
-  overflow: auto;
-}
-
-.interview-plan-strip i,
 .digital-plan-tags i {
   flex: none;
   padding: 0.32rem 0.55rem;
@@ -3802,9 +3774,10 @@ button:disabled {
   margin-top: 0.85rem;
 }
 
-.report-action-left {
+.report-action-group {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.7rem;
   flex-wrap: wrap;
 }
@@ -5217,4 +5190,187 @@ button:disabled {
   box-sizing: border-box;
   resize: vertical;
   line-height: 1.5;
+}
+
+/* 工作台垂直留白统一：头部与内容之间、内容与页面底部使用同一间距，并收窄顶部留白。 */
+.app-theme-shell {
+  --workspace-v-space: 1rem;
+}
+
+.main-panel {
+  padding-bottom: var(--workspace-v-space);
+}
+
+.mode-header-shell {
+  flex: none;
+  margin-bottom: 0;
+  padding-bottom: var(--workspace-v-space);
+}
+
+/* 内容区填满头部之后的剩余高度，避免固定高度计算在底部多出空白。 */
+.qa-workspace,
+.interview-page-shell,
+.history-shell {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+}
+
+.history-shell {
+  padding-bottom: 0;
+}
+
+#app .interview-setup-shell {
+  padding-bottom: 0;
+}
+
+/* 面试报告操作区：得分与操作按钮同一行左右分布，得分收小为轻量标签。 */
+.report-panel .report-action-row {
+  margin-top: 0;
+}
+
+.report-panel .score-card {
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  background: #f2f5f8;
+  color: #333;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.report-panel .report-button {
+  margin: 0;
+}
+
+.report-panel .report-download-link {
+  margin-top: 0;
+}
+
+/* 查看已有面试记录时的计划摘要：单行省略，点击后在弹窗里查看全部。 */
+.interview-plan-strip {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.7rem;
+  margin: 0.85rem clamp(1rem, 2vw, 2rem) 0.7rem;
+  padding: 0.62rem 0.9rem;
+  border: 1px solid #e6e6e4;
+  border-radius: 14px;
+  background: #fafaf9;
+}
+
+.interview-plan-label {
+  color: #111;
+  font-size: 0.82rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.interview-plan-summary-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #555;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.interview-plan-detail-button {
+  justify-self: end;
+  height: auto;
+  padding: 0;
+  font-size: 0.8rem;
+}
+
+.plan-dialog-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-dialog-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #e6e6e4;
+  border-radius: 10px;
+  background: #fafaf9;
+  color: #333;
+  font-size: 0.78rem;
+  line-height: 1.65;
+}
+
+.plan-dialog-index {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 序号使用柔和彩色循环，最多 8 种颜色，超出后自动重复。 */
+.plan-dialog-list li:nth-child(8n + 1) .plan-dialog-index {
+  border-color: #f6d5d2;
+  background: #fdeceb;
+  color: #c0392b;
+}
+
+.plan-dialog-list li:nth-child(8n + 2) .plan-dialog-index {
+  border-color: #f7e0c7;
+  background: #fdf1e3;
+  color: #b5651d;
+}
+
+.plan-dialog-list li:nth-child(8n + 3) .plan-dialog-index {
+  border-color: #f0e6bc;
+  background: #fbf6de;
+  color: #9a7b12;
+}
+
+.plan-dialog-list li:nth-child(8n + 4) .plan-dialog-index {
+  border-color: #d5ebd9;
+  background: #eaf6ec;
+  color: #2f7d3a;
+}
+
+.plan-dialog-list li:nth-child(8n + 5) .plan-dialog-index {
+  border-color: #cfe9e6;
+  background: #e6f5f4;
+  color: #1f7a72;
+}
+
+.plan-dialog-list li:nth-child(8n + 6) .plan-dialog-index {
+  border-color: #d4e4f7;
+  background: #e9f1fb;
+  color: #2563a8;
+}
+
+.plan-dialog-list li:nth-child(8n + 7) .plan-dialog-index {
+  border-color: #d9dcf5;
+  background: #eceefb;
+  color: #4b55b0;
+}
+
+.plan-dialog-list li:nth-child(8n + 8) .plan-dialog-index {
+  border-color: #e7d8f2;
+  background: #f4ecfa;
+  color: #7b3fa0;
+}
+
+@media (max-width: 600px) {
+  .plan-dialog-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

@@ -387,8 +387,41 @@ const syncRouteState = () => {
   }
 };
 
-// 切换模式时不仅要改路由，也要把当前会话 preferred_mode 同步给后端，方便下次恢复。
-async function openMode(targetMode) {
+/**
+ * 根据会话自身的问答/面试内容决定打开哪个模式，避免沿用历史遗留的 preferred_mode。
+ * @param {Object|null} candidateData 当前会话的候选人状态
+ * @param {string} [preferredMode] 会话保存的偏好模式
+ * @returns {{ mode: string, hasInterviewContent: boolean }} 目标模式及是否有面试内容
+ */
+const resolveConversationEntry = (candidateData, preferredMode) => {
+  const hasInterviewContent = Boolean(
+    candidateData?.interview_started ||
+    candidateData?.interview_finished ||
+    candidateData?.interview_report ||
+    (candidateData?.interview_history || []).length,
+  );
+  const hasQaContent = (candidateData?.qa_history || []).length > 0;
+  const validPreferred = [QA_MODE, INTERVIEW_MODE].includes(preferredMode)
+    ? preferredMode
+    : "";
+  let mode = validPreferred || QA_MODE;
+  if (hasInterviewContent && hasQaContent) {
+    mode = validPreferred || INTERVIEW_MODE;
+  } else if (hasInterviewContent) {
+    mode = INTERVIEW_MODE;
+  } else if (hasQaContent) {
+    mode = QA_MODE;
+  }
+  return { mode, hasInterviewContent };
+};
+
+/**
+ * 切换工作台模式，并同步路由与会话偏好。
+ * @param {string} targetMode 目标模式
+ * @param {{ sessionPreview?: boolean }} [options={}] sessionPreview 为 true 时直接展示已有面试会话
+ * @returns {Promise<void>}
+ */
+async function openMode(targetMode, options = {}) {
   if (isTyping.value || loadingAction.value) return;
 
   // 面试进行中离开拦截：用户确认则先结束面试再跳转，取消则留在当前页面。
@@ -417,8 +450,9 @@ async function openMode(targetMode) {
     }
   }
 
-  // 普通进入任何工作台模式都不再强制展示已结束的面试会话。
-  interviewSessionPreview.value = false;
+  // 侧栏模式入口默认先展示配置页；从会话或历史记录显式打开已有面试内容时才直接展示会话。
+  interviewSessionPreview.value =
+    Boolean(options.sessionPreview) && targetMode === INTERVIEW_MODE;
   if (targetMode === INTERVIEW_MODE) {
     await refreshRoleOptions({ silent: true });
   }
@@ -484,12 +518,22 @@ async function handleCreateProject(payload, done) {
   }
 }
 
+/**
+ * 激活项目并打开其当前会话。
+ * @param {string} projectId 项目 ID
+ * @returns {Promise<void>}
+ */
 async function handleActivateProject(projectId) {
   try {
     await app.activateProject(projectId);
-    const preferredMode =
-      app.activeConversation.value?.preferred_mode || QA_MODE;
-    await openMode(preferredMode);
+    const entry = resolveConversationEntry(
+      app.candidate.value,
+      app.activeConversation.value?.preferred_mode,
+    );
+    await openMode(entry.mode, {
+      sessionPreview:
+        entry.mode === INTERVIEW_MODE && entry.hasInterviewContent,
+    });
   } catch {
     // 切换失败的错误提示已由 composable 写入，这里保持当前页面不跳转。
     return;
@@ -557,15 +601,25 @@ async function handleCreateConversation(projectId, name, done) {
   try {
     await app.createConversation(projectId, name);
     done(true);
-    // 在历史页新建会话后也要切回该会话的默认模式，否则主区会一直停在历史记录。
-    const preferredMode =
-      app.activeConversation.value?.preferred_mode || QA_MODE;
-    await openMode(preferredMode);
+    // 在历史页新建会话后也要切回该会话对应的模式，否则主区会一直停在历史记录。
+    const entry = resolveConversationEntry(
+      app.candidate.value,
+      app.activeConversation.value?.preferred_mode,
+    );
+    await openMode(entry.mode, {
+      sessionPreview:
+        entry.mode === INTERVIEW_MODE && entry.hasInterviewContent,
+    });
   } catch {
     done(false);
   }
 }
 
+/**
+ * 激活会话，并按会话内容打开对应模式；有面试内容时直接展示面试会话。
+ * @param {string} conversationId 会话 ID
+ * @returns {Promise<void>}
+ */
 async function handleActivateConversation(conversationId) {
   try {
     await app.activateConversation(conversationId);
@@ -573,8 +627,17 @@ async function handleActivateConversation(conversationId) {
     // 激活失败时错误提示已由 composable 写入，这里直接中断，避免跳到一个不存在的会话。
     return;
   }
-  const preferredMode = app.activeConversation.value?.preferred_mode || QA_MODE;
-  await openMode(preferredMode);
+  // 激活被全局加载状态拦截时，active_conversation_id 不会变化，此时不应切换页面。
+  if (app.workspace.value?.active_conversation_id !== conversationId) {
+    return;
+  }
+  const entry = resolveConversationEntry(
+    app.candidate.value,
+    app.activeConversation.value?.preferred_mode,
+  );
+  await openMode(entry.mode, {
+    sessionPreview: entry.mode === INTERVIEW_MODE && entry.hasInterviewContent,
+  });
 }
 
 async function handleRenameConversation(conversationId, name, done) {
