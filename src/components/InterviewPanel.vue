@@ -3,7 +3,7 @@
     class="interview-page-shell"
     :class="{ 'is-configuring': showSetupPanel }"
   >
-    <!-- 没有任何项目时，先引导用户新建项目，再开始面试 -->
+    <!-- 当前模式没有可用项目/会话时，直接引导在本模式内新建。 -->
     <section
       v-if="showSetupPanel && !candidate?.project_id"
       class="interview-setup-shell"
@@ -11,31 +11,30 @@
       <div class="interview-setup-card project-required-card">
         <div class="interview-setup-copy">
           <span class="setup-eyebrow">{{
-            hasProject ? "请先新建会话" : "请先新建项目"
+            hasProject ? "还没有可用面试场次" : "还没有面试项目"
           }}</span>
           <h2>
             {{
-              hasProject ? "在你的项目中新建一个会话" : "选择一个项目开始面试"
+              hasProject
+                ? "在顶部选择或新建一个面试场次"
+                : "新建一个面试项目开始模拟面试"
             }}
           </h2>
           <p v-if="hasProject">
-            项目已经创建，但还没有会话。面试记录保存在会话中，请到左侧"项目空间"里为项目新建一个会话，然后回到这里开始。
+            面试状态和简历保存在场次里，选择已有场次或新建场次即可继续。
           </p>
           <p v-else>
-            面试记录会按项目归类保存。请从左侧侧栏先新建一个项目（例如"前端开发求职"或"数据分析岗位练习"），然后回到这里开始。
+            面试项目只在模拟面试模式可见，新建项目会自动创建一个默认场次。
           </p>
         </div>
-        <div class="project-required-tip">
-          <template v-if="hasProject">
-            <div class="tip-step">① 左侧"项目空间" → 找到你的项目</div>
-            <div class="tip-step">② 点项目行右侧"+" → 新建会话</div>
-            <div class="tip-step">③ 回到这里开始面试</div>
-          </template>
-          <template v-else>
-            <div class="tip-step">① 左侧"项目空间" → 点"新建项目"</div>
-            <div class="tip-step">② 填写项目岗位、公司等信息</div>
-            <div class="tip-step">③ 回到这里开始面试</div>
-          </template>
+        <div class="project-required-actions">
+          <button
+            class="primary-button compact-button"
+            type="button"
+            @click="emit('open-space')"
+          >
+            {{ hasProject ? "打开面试空间管理" : "新建面试项目" }}
+          </button>
         </div>
       </div>
     </section>
@@ -46,6 +45,30 @@
         :aria-busy="isPreparing"
       >
         <div :inert="isPreparing">
+          <!-- 进行中的面试才提供“返回会话”；已结束的场次统一提示归档位置。 -->
+          <div
+            v-if="hasFinishedInterview && hasArchivedRecord"
+            class="interview-archived-banner"
+          >
+            <div class="interview-archived-copy">
+              <strong>上一场面试已结束</strong>
+              <span>
+                得分 {{ candidate.interview_score ?? 0 }} / 100 ·
+                {{
+                  candidate.interview_report_file
+                    ? "报告已生成"
+                    : "尚未生成报告"
+                }}
+              </span>
+            </div>
+            <button
+              class="text-button interview-archived-link"
+              type="button"
+              @click="emit('open-history', candidate.latest_report_record_id)"
+            >
+              查看历史面试
+            </button>
+          </div>
           <div class="config-grid">
             <div class="config-item">
               <label for="interview-role">目标岗位</label>
@@ -156,7 +179,7 @@
 
           <div class="interview-setup-actions">
             <button class="ghost-button" @click="handleCancelSetup">
-              {{ hasInterviewSession ? "返回当前面试" : "取消" }}
+              {{ hasActiveInterview ? "返回当前面试" : "取消" }}
             </button>
             <button
               class="primary-button interview-start-button"
@@ -166,9 +189,11 @@
               {{
                 ["interview-start", "resume"].includes(loadingAction)
                   ? "准备中..."
-                  : hasInterviewSession
+                  : hasActiveInterview
                     ? "开始 / 重置面试"
-                    : "开始本轮面试"
+                    : hasFinishedInterview
+                      ? "开始新一轮面试"
+                      : "开始本轮面试"
               }}
             </button>
           </div>
@@ -313,8 +338,21 @@
             <div class="report-action-row">
               <div class="score-card">
                 本次模拟面试得分：{{ candidate.interview_score }} / 100
+                <span v-if="hasArchivedRecord" class="archive-note"
+                  >已归档到历史面试</span
+                >
               </div>
               <div class="report-action-group">
+                <button
+                  v-if="hasArchivedRecord"
+                  class="text-button report-history-link"
+                  type="button"
+                  @click="
+                    emit('open-history', candidate.latest_report_record_id)
+                  "
+                >
+                  查看历史面试
+                </button>
                 <a
                   v-if="candidate.interview_report_file"
                   class="text-button report-download-link"
@@ -485,7 +523,7 @@ import DigitalInterviewer from "./DigitalInterviewer.vue";
  * @property {string} loadingAction 当前加载动作
  * @property {boolean} canResume 最后一条回复是否可继续生成
  * @property {boolean} canRetry 最后一条回复是否可重试
- * @property {boolean} sessionPreview 是否强制展示已结束的面试会话（用于历史面试恢复）
+ * @property {boolean} sessionPreview 是否直接展示进行中的面试会话（已结束场次走归档展示）
  * @property {boolean} hasProject 是否已有项目空间（用于区分“新建项目/新建会话”空状态）
  * @property {Array} agentEvents Agent 执行事件
  * @property {Array} currentCitations 本轮引用证据
@@ -524,6 +562,8 @@ const emit = defineEmits([
   "stop",
   "resume-last",
   "retry-last",
+  "open-space",
+  "open-history",
 ]);
 
 // 纯页面展示状态和后端业务状态要分开理解。
@@ -535,6 +575,13 @@ const hasActiveInterview = computed(() =>
     props.candidate?.interview_started && !props.candidate?.interview_finished,
   ),
 );
+const hasFinishedInterview = computed(() =>
+  Boolean(props.candidate?.interview_finished),
+);
+// 有归档记录才提示“已归档”：旧版已结束会话可能从未生成过历史记录。
+const hasArchivedRecord = computed(() =>
+  Boolean(props.candidate?.latest_report_record_id),
+);
 // 简历上传与首题生成共用配置区域遮罩。
 const isPreparing = computed(() =>
   ["interview-start", "resume"].includes(props.loadingAction),
@@ -545,9 +592,6 @@ const showPlanDialog = ref(false);
 const digitalEnabled = ref(false);
 const saveResumeAsDefault = ref(false);
 
-const hasInterviewSession = computed(() =>
-  Boolean(props.candidate && props.candidate.interview_started),
-);
 const hasResume = computed(() =>
   Boolean(
     props.resumeFile ||
@@ -661,7 +705,7 @@ watch(
 );
 
 function handleCancelSetup() {
-  if (hasInterviewSession.value) {
+  if (hasActiveInterview.value) {
     showSetupPanel.value = false;
     return;
   }
@@ -691,10 +735,12 @@ const handleClearResume = async () => {
 // 开始面试前提交简历保存范围，让“设为项目默认”的勾选传递到业务层。
 const handleStartInterview = async () => {
   const hasAnswer = props.history.some((message) => message.role === "user");
-  if (hasInterviewSession.value && hasAnswer) {
+  if (hasAnswer && (hasActiveInterview.value || hasFinishedInterview.value)) {
     try {
       await ElMessageBox.confirm(
-        "重新开始会清空当前会话的面试记录和得分（已生成的历史报告不受影响），确认继续吗？",
+        hasActiveInterview.value || !hasArchivedRecord.value
+          ? "重新开始会清空当前场次的面试记录和得分（已生成的历史报告不受影响），确认继续吗？"
+          : "重新开始会清空当前场次的面试记录和得分；上一场已归档到历史面试，但未生成的报告之后将无法补生成。确认继续吗？",
         "重新开始面试",
         {
           confirmButtonText: "确认继续",
@@ -713,7 +759,7 @@ const handleStartInterview = async () => {
 const handleEndInterview = async () => {
   try {
     await ElMessageBox.confirm(
-      "确认结束本次面试吗？结束后将无法继续作答，但可以生成面试报告。",
+      "确认结束本次面试吗？结束后将无法继续作答，本场记录会归档到历史面试，之后仍可生成报告。",
       "结束面试",
       {
         confirmButtonText: "结束面试",
@@ -1073,5 +1119,46 @@ function handleVoiceInput(transcript) {
   .interview-preparing-spinner {
     animation-duration: 2s;
   }
+}
+
+/* 已结束场次的归档提示：配置页顶部横幅与结算卡片内的状态标签。 */
+.interview-archived-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border: 1px solid #ecd9b6;
+  border-radius: 12px;
+  background: #fdf6e7;
+}
+.interview-archived-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.interview-archived-copy strong {
+  color: #7a5410;
+  font-size: 0.88rem;
+}
+.interview-archived-copy span {
+  color: #8a6a2f;
+  font-size: 0.78rem;
+}
+.interview-archived-link {
+  flex: none;
+  padding: 0;
+  color: #7a5410;
+}
+.archive-note {
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fdf6e7;
+  color: #8a6a2f;
+  font-size: 0.72rem;
 }
 </style>

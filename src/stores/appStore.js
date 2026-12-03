@@ -127,6 +127,13 @@ export const useAppStore = defineStore("app", {
       return (state.workspace.projects || []).find((item) => item.id === state.workspace.active_project_id) || null;
     },
 
+    modeProjects(state) {
+      // 兼容旧后端：未携带 mode 的项目同时展示在两种模式下。
+      return (state.workspace.projects || []).filter(
+        (project) => !project.mode || project.mode === state.mode,
+      );
+    },
+
     activeConversation() {
       // 注意这里使用 function/getter 形式而不是箭头函数，
       // 因为需要通过 this 访问另一个 getter activeProject。
@@ -295,8 +302,13 @@ export const useAppStore = defineStore("app", {
       if (options.syncMode !== false) {
         if (!this.auth.authenticated) {
           this.mode = MODES.QA;
-        } else if (data.candidate?.conversation_preferred_mode) {
-          this.mode = data.candidate.conversation_preferred_mode;
+        } else {
+          // 模式归属由后端候选状态决定：优先 project_mode，兼容旧版会话偏好字段。
+          const preferredMode =
+            data.candidate?.project_mode || activeProject?.mode || data.candidate?.conversation_preferred_mode;
+          if (preferredMode === MODES.QA || preferredMode === MODES.INTERVIEW) {
+            this.mode = preferredMode;
+          }
         }
       }
     },

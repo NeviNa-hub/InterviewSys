@@ -55,7 +55,7 @@
       </button>
       <button class="landing-mode-card" @click="emit('open-mode', 'history')">
         <strong>历史复盘</strong>
-        <span>查看分数、报告和完整问答记录，再恢复继续练习。</span>
+        <span>查看每场模拟面试的分数、报告和完整问答记录。</span>
       </button>
     </div>
 
@@ -99,7 +99,7 @@
       <article class="landing-guide-card">
         <h3>下一步建议</h3>
         <p>
-          先建一个项目空间，再为不同岗位或面试主题创建独立会话，会更方便长期整理。
+          问答和模拟面试各自维护独立的项目空间：进入对应模式后，在顶部空间栏新建项目即可（会自动附带默认会话），再按岗位或主题拆分会话更方便长期整理。
         </p>
       </article>
     </div>

@@ -18,6 +18,7 @@
     @stop="emit('stop')"
     @resume-last="emit('resume-last')"
     @retry-last="emit('retry-last')"
+    @open-space="emit('open-space')"
   />
 </template>
 
@@ -47,5 +48,6 @@ const emit = defineEmits([
   "stop",
   "resume-last",
   "retry-last",
+  "open-space",
 ]);
 </script>

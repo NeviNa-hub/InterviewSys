@@ -1284,22 +1284,6 @@ button:disabled {
   color: #5378a1;
 }
 
-.project-required-tip {
-  margin-top: 1.1rem;
-  padding: 0.9rem 1.1rem;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px dashed #b6cde6;
-  text-align: left;
-}
-
-.tip-step {
-  font-size: 0.88rem;
-  color: #3c5f85;
-  padding: 0.32rem 0;
-  line-height: 1.6;
-}
-
 .qa-project-required {
   flex: 1;
   display: flex;
@@ -5149,8 +5133,7 @@ button:disabled {
   margin-top: 16px;
 }
 
-.history-shell .history-download-button,
-.history-shell .history-restore-button {
+.history-shell .history-download-button {
   display: inline-flex;
   align-items: center;
   width: auto;
@@ -5168,18 +5151,6 @@ button:disabled {
   background: #111;
 }
 
-.history-shell .history-restore-button {
-  color: #333;
-  border: 1px solid #e2e2e0;
-  background: #fff;
-}
-
-.history-shell .history-restore-button:hover {
-  color: #111;
-  border-color: #cfcfcd;
-  background: #fbfbfa;
-}
-
 .history-shell .history-section-title {
   margin: 20px 0 12px;
   padding-top: 16px;
@@ -5188,10 +5159,19 @@ button:disabled {
   font-size: 0.9rem;
 }
 
-.history-shell .history-detail-card .chat-history-shell {
-  max-height: 26rem;
+/* 历史详情的对话外框：边框和顶部留白放在滚动容器外层，
+   消息滚动时只贴到留白下方，横线与内容始终保持固定间距。 */
+.history-shell .history-detail-card .chat-history-frame {
+  height: auto;
   border: 1px solid #eee;
   border-radius: 10px;
+  overflow: hidden;
+}
+
+.history-shell .history-detail-card .chat-history-shell {
+  max-height: 26rem;
+  border: 0;
+  border-radius: 0;
 }
 
 .history-empty {
@@ -5466,6 +5446,333 @@ button:disabled {
 
 @media (max-width: 600px) {
   .plan-dialog-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 模式空间栏：位于工作台内容顶部，问答/面试各自管理项目与会话。 */
+.mode-space-bar {
+  flex: none;
+  width: min(1180px, 100%);
+  margin: 0 auto 0.75rem;
+  padding: 0.7rem 1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border: 1px solid #dfe7ef;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 14px 32px rgba(20, 43, 68, 0.06);
+}
+
+.mode-space-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.mode-space-heading strong {
+  color: #202b3a;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.mode-space-hint {
+  color: #8a97a6;
+  font-size: 0.78rem;
+}
+
+.mode-space-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mode-space-select {
+  width: 180px;
+}
+
+.project-required-actions {
+  margin-top: 1rem;
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 980px) {
+  .mode-space-bar {
+    width: 100%;
+  }
+
+  .mode-space-select {
+    width: 100%;
+  }
+}
+
+/* 空间弹窗：Element Plus 弹窗挂在 body 下，使用独立类名保证浅色可读。 */
+.space-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.space-form-select {
+  width: 100%;
+}
+
+.space-manager {
+  max-height: min(56vh, 460px);
+  overflow-y: auto;
+  padding: 2px 4px 2px 2px;
+}
+
+.space-manager::-webkit-scrollbar {
+  width: 6px;
+}
+
+.space-manager::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #d8e0ea;
+}
+
+.space-manager-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 2.2rem 1rem;
+  color: #8a95a5;
+  text-align: center;
+}
+
+.space-manager-empty p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.space-project {
+  margin-bottom: 10px;
+  padding: 8px 10px 10px;
+  border: 1px solid #e8edf4;
+  border-radius: 14px;
+  background: #f8fafc;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.space-project:last-child {
+  margin-bottom: 2px;
+}
+
+.space-project.is-active {
+  border-color: #c9def5;
+  background: #fff;
+  box-shadow: 0 8px 20px rgba(47, 143, 232, 0.08);
+}
+
+.space-project-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.space-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.space-toggle:hover {
+  color: #1f2937;
+  background: #eef2f7;
+}
+
+.space-toggle svg {
+  width: 13px;
+  height: 13px;
+}
+
+.space-project-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.space-project-main:hover {
+  background: #eef2f7;
+}
+
+.space-project-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #1f2937;
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.space-project-meta {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #64748b;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.space-project-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: #f1f5f9;
+}
+
+.space-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+
+.space-icon-btn:hover {
+  color: #1f2937;
+  background: #e2e8f0;
+}
+
+.space-icon-btn.is-danger:hover {
+  color: #dc2626;
+  background: #fee2e2;
+}
+
+.space-icon-btn:disabled {
+  color: #cbd5e1;
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.space-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.space-conversations {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 2px 32px;
+  padding-left: 12px;
+  border-left: 1px solid #e3eaf3;
+}
+
+.space-conversation {
+  position: relative;
+}
+
+.space-conversation-chip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 96px 8px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.space-conversation-chip:hover {
+  background: #f1f5f9;
+}
+
+.space-conversation-chip.is-active {
+  border-color: #bcd9f6;
+  background: #e9f3fd;
+  color: #1f2937;
+}
+
+.space-conversation-chip.is-active .space-conversation-name {
+  color: #1c64b8;
+}
+
+.space-conversation-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.space-conversation-meta {
+  flex: none;
+  margin-left: auto;
+  color: #94a3b8;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.space-conversation-chip.is-active .space-conversation-meta {
+  color: #5b8cc0;
+}
+
+.space-conversation-tools {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 2px;
+}
+
+.space-empty {
+  padding: 1.4rem 1rem;
+  border: 1px dashed #dbe3ec;
+  border-radius: 12px;
+  background: #fbfdff;
+  color: #94a3b8;
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+.space-empty.compact {
+  padding: 0.7rem 0.9rem;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 600px) {
+  .space-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -111,77 +111,7 @@
         </div>
       </section>
 
-      <!-- 项目空间：项目和会话都来自后端/Pinia 状态，这里只负责展示和触发创建、重命名、删除等事件。 -->
-      <section class="sidebar-section workspace-section-wrap">
-        <div v-if="isTyping" class="mini-tip">
-          回答生成中，请停止或等待完成后切换会话。
-        </div>
-        <div :inert="isTyping || Boolean(loadingAction)">
-          <div class="sidebar-section-toggle sidebar-section-title-row">
-            <button
-              class="sidebar-section-title-button"
-              :aria-expanded="expandedSections.workspace"
-              @click="toggleSection('workspace')"
-            >
-              <span>项目空间</span>
-              <ArrowRight class="section-chevron" aria-hidden="true" />
-            </button>
-            <div ref="createMenuRef" class="sidebar-create-menu">
-              <button
-                class="sidebar-icon-button workspace-create-trigger"
-                type="button"
-                title="新建"
-                aria-label="新建"
-                :aria-expanded="showCreateMenu"
-                @click.stop="showCreateMenu = !showCreateMenu"
-              >
-                <Plus />
-              </button>
-              <div v-if="showCreateMenu" class="sidebar-create-popover is-open">
-                <button
-                  type="button"
-                  @click.stop="
-                    workspaceCreateKey += 1;
-                    expandedSections.workspace = true;
-                    showCreateMenu = false;
-                  "
-                >
-                  新建项目
-                </button>
-                <button
-                  type="button"
-                  @click.stop="
-                    workspaceConversationCreateKey += 1;
-                    expandedSections.workspace = true;
-                    showCreateMenu = false;
-                  "
-                >
-                  新建会话
-                </button>
-              </div>
-            </div>
-          </div>
-          <WorkspaceExplorer
-            v-show="expandedSections.workspace"
-            :create-project-key="workspaceCreateKey"
-            :create-conversation-key="workspaceConversationCreateKey"
-            :projects="workspace.projects"
-            :role-options="roleOptions"
-            :active-project-id="workspace.active_project_id"
-            :active-conversation-id="workspace.active_conversation_id"
-            @create-project="forwardCreateProject"
-            @activate-project="emit('activate-project', $event)"
-            @rename-project="forwardRenameProject"
-            @toggle-pin-project="emit('toggle-pin-project', $event)"
-            @delete-project="emit('delete-project', $event)"
-            @create-conversation="forwardCreateConversation"
-            @activate-conversation="emit('activate-conversation', $event)"
-            @rename-conversation="forwardRenameConversation"
-            @toggle-pin-conversation="emit('toggle-pin-conversation', $event)"
-            @delete-conversation="emit('delete-conversation', $event)"
-          />
-        </div>
-      </section>
+      <!-- 项目空间已收进各模式工作台（问答/模拟面试）内部，侧栏不再展示。 -->
 
       <!-- LangSmith 调试开关：用于观察 LLM/Agent 执行链路，配置仍然只保存在前端状态和后端环境中。 -->
       <section class="sidebar-section langsmith-hover-panel">
@@ -288,7 +218,7 @@
 
 <script setup>
 import KnowledgeLibrary from "./KnowledgeLibrary.vue";
-import { onBeforeUnmount, reactive, ref, watch } from "vue";
+import { reactive, ref } from "vue";
 import {
   ArrowRight,
   Expand,
@@ -297,18 +227,13 @@ import {
   Clock,
   House,
   Microphone,
-  Plus,
   SwitchButton,
 } from "@element-plus/icons-vue";
 import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "../constants.js";
-import WorkspaceExplorer from "./WorkspaceExplorer.vue";
 
 const props = defineProps({
   collapsed: { type: Boolean, default: false },
   auth: { type: Object, required: true },
-  workspace: { type: Object, required: true },
-  // 项目空间表单的可选目标岗位，由后端岗位配置统一下发。
-  roleOptions: { type: Array, default: () => [] },
   langsmith: { type: Object, required: true },
   langsmithStatus: { type: String, default: "" },
   loadingAction: { type: String, default: "" },
@@ -325,16 +250,6 @@ const emit = defineEmits([
   "open-platform",
   "update:langsmith",
   "save-langsmith",
-  "create-project",
-  "activate-project",
-  "rename-project",
-  "toggle-pin-project",
-  "delete-project",
-  "create-conversation",
-  "activate-conversation",
-  "rename-conversation",
-  "toggle-pin-conversation",
-  "delete-conversation",
 ]);
 
 // 侧栏分组只影响本组件展示，属于局部 UI 状态。
@@ -342,18 +257,11 @@ const emit = defineEmits([
 const expandedSections = reactive({
   platform: true,
   knowledge: false,
-  workspace: true,
   mode: true,
   langsmith: false,
   history: false,
 });
 
-// 这两个 key 不是业务 ID，而是“触发器”。
-// 父组件点击新建时让 key +1，子组件 watch 到变化后弹出创建输入框。
-const workspaceCreateKey = ref(0);
-const workspaceConversationCreateKey = ref(0);
-const showCreateMenu = ref(false);
-const createMenuRef = ref(null);
 // LangSmith Key 输入框只保存用户的新输入，不回显后端下发的已有密钥。
 const langsmithKeyDraft = ref("");
 
@@ -367,66 +275,7 @@ const handleLangsmithKeyInput = (event) => {
   emit("update:langsmith", { ...props.langsmith, api_key: event.target.value });
 };
 
-// 点击“新建”浮层以外的区域时自动收起，避免浮层常驻遮挡侧栏。
-const handleCreateMenuOutside = (event) => {
-  if (createMenuRef.value?.contains(event.target)) {
-    return;
-  }
-  showCreateMenu.value = false;
-};
-
-watch(showCreateMenu, (open) => {
-  if (open) {
-    document.addEventListener("pointerdown", handleCreateMenuOutside, true);
-    return;
-  }
-  document.removeEventListener("pointerdown", handleCreateMenuOutside, true);
-});
-
-// 侧栏收起或进入加载/生成状态时，浮层没有可用展示位置，直接关闭。
-watch(
-  () => [props.collapsed, props.isTyping, props.loadingAction],
-  () => {
-    showCreateMenu.value = false;
-  },
-);
-
-onBeforeUnmount(() => {
-  document.removeEventListener("pointerdown", handleCreateMenuOutside, true);
-});
-
 function toggleSection(key) {
   expandedSections[key] = !expandedSections[key];
-}
-
-// forward 函数只是事件转发：子组件 WorkspaceExplorer 抛事件，本组件再继续抛给 App.vue。
-// 这样可以保持组件层级清晰，不让深层组件直接知道全局业务逻辑。
-/**
- * 转发项目空间编辑事件及完整岗位信息。
- * @param {string} projectId 项目 ID
- * @param {Object} payload 项目名称与岗位信息
- * @param {(success: boolean) => void} done 更新结果回调
- * @returns {void}
- */
-function forwardRenameProject(projectId, payload, done) {
-  emit("rename-project", projectId, payload, done);
-}
-
-/**
- * 转发项目空间创建事件及完整岗位信息。
- * @param {Object} payload 项目名称与岗位信息
- * @param {(success: boolean) => void} done 创建结果回调
- * @returns {void}
- */
-function forwardCreateProject(payload, done) {
-  emit("create-project", payload, done);
-}
-
-function forwardCreateConversation(projectId, name, done) {
-  emit("create-conversation", projectId, name, done);
-}
-
-function forwardRenameConversation(conversationId, name, done) {
-  emit("rename-conversation", conversationId, name, done);
 }
 </script>

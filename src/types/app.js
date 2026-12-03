@@ -64,6 +64,7 @@
  * @typedef {Object} WorkspaceProject
  * @property {string} id
  * @property {string} name
+ * @property {"qa"|"interview"} mode 项目所属的工作台模式，创建后不可更改
  * @property {boolean} pinned
  * @property {string} created_at
  * @property {string} updated_at
@@ -122,6 +123,9 @@ export function createDefaultWorkspace() {
     projects: [],
     active_project_id: "",
     active_conversation_id: "",
+    // 每个模式最近一次使用的项目和会话，切换模式时用于恢复现场。
+    active_project_ids: {},
+    active_conversation_ids: {},
     onboarding_completed: false,
   };
 }

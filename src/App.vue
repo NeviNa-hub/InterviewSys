@@ -58,13 +58,11 @@
         :class="{ 'sidebar-collapsed': sidebarCollapsed }"
         :style="{ '--sidebar-width': `${sidebarWidth}px` }"
       >
-        <!-- 左侧侧边栏：承载用户信息、知识库导入、项目/会话、模式切换、LangSmith 开关。 -->
+        <!-- 左侧侧边栏：承载用户信息、知识库导入、模式切换、LangSmith 开关。 -->
         <AppSidebar
           :collapsed="sidebarCollapsed"
           @toggle-collapse="sidebarCollapsed = !sidebarCollapsed"
           :auth="auth"
-          :workspace="workspace"
-          :role-options="meta.role_options"
           :langsmith="langsmith"
           :langsmith-status="langsmithStatus"
           :loading-action="loadingAction"
@@ -75,16 +73,6 @@
           @open-mode="openMode"
           @open-platform="openPlatform"
           @logout="logout"
-          @create-project="handleCreateProject"
-          @activate-project="handleActivateProject"
-          @rename-project="handleRenameProject"
-          @toggle-pin-project="handleTogglePinProject"
-          @delete-project="handleDeleteProject"
-          @create-conversation="handleCreateConversation"
-          @activate-conversation="handleActivateConversation"
-          @rename-conversation="handleRenameConversation"
-          @toggle-pin-conversation="handleTogglePinConversation"
-          @delete-conversation="handleDeleteConversation"
           @update:langsmith="setLangsmith"
           @save-langsmith="saveLangSmith"
         />
@@ -123,6 +111,29 @@
             </button>
           </div>
 
+          <!-- 模式空间栏：问答与面试各自维护独立的项目与会话。 -->
+          <ModeSpaceManager
+            v-if="mode === QA_MODE || mode === INTERVIEW_MODE"
+            ref="modeSpaceRef"
+            :mode="mode === INTERVIEW_MODE ? INTERVIEW_MODE : QA_MODE"
+            :projects="modeProjects"
+            :role-options="meta.role_options"
+            :active-project-id="workspace.active_project_id"
+            :active-conversation-id="workspace.active_conversation_id"
+            :loading-action="loadingAction"
+            :is-typing="isTyping"
+            @create-project="handleCreateProject"
+            @activate-project="handleActivateProject"
+            @rename-project="handleRenameProject"
+            @toggle-pin-project="handleTogglePinProject"
+            @delete-project="handleDeleteProject"
+            @create-conversation="handleCreateConversation"
+            @activate-conversation="handleActivateConversation"
+            @rename-conversation="handleRenameConversation"
+            @toggle-pin-conversation="handleTogglePinConversation"
+            @delete-conversation="handleDeleteConversation"
+          />
+
           <!-- 问答模式：技术问答、知识库检索、流式回复都从这里进入。 -->
           <QaView
             v-if="mode === QA_MODE"
@@ -145,6 +156,7 @@
             @stop="requestStopTyping"
             @resume-last="resumeQaReply"
             @retry-last="retryQaReply"
+            @open-space="openModeSpaceManager"
           />
 
           <!-- 模拟面试模式：岗位选择、简历上传、数字面试官、面试聊天和报告生成。 -->
@@ -176,7 +188,7 @@
             @resume-file-change="setResumeFile"
             @clear-resume="clearResume"
             @start-interview="startInterview"
-            @end-interview="endInterview"
+            @end-interview="handleEndInterview"
             @generate-report="generateReport"
             @cancel-setup="goLanding"
             @send="sendInterviewMessage"
@@ -184,9 +196,11 @@
             @stop="requestStopTyping"
             @resume-last="resumeInterviewReply"
             @retry-last="retryInterviewReply"
+            @open-space="openModeSpaceManager"
+            @open-history="handleOpenHistoryRecord"
           />
 
-          <!-- 历史面试模式：查看和恢复历史面试报告。 -->
+          <!-- 历史面试模式：查看已归档的面试报告与对话记录。 -->
           <HistoryView
             v-else
             :records="historyRecords"
@@ -198,7 +212,6 @@
             :page-size="historyPageSize"
             @refresh-history="loadHistoryRecords"
             @open-record="handleOpenHistoryRecord"
-            @restore-record="handleRestoreHistoryRecord"
             @change-page="selectHistoryPage"
           />
         </main>
@@ -209,12 +222,13 @@
 
 <script setup>
 const isDemo = import.meta.env.VITE_INTERVIEW_DEMO;
-import { ElMessageBox } from "element-plus";
+import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "./constants.js";
 import AppSidebar from "./components/AppSidebar.vue";
 import ModeHeader from "./components/ModeHeader.vue";
+import ModeSpaceManager from "./components/ModeSpaceManager.vue";
 import OnboardingModal from "./components/OnboardingModal.vue";
 import { useInterviewApp } from "./composables/useInterviewApp.js";
 
@@ -260,6 +274,7 @@ const {
   langsmith,
   langsmithStatus,
   mode,
+  modeProjects,
   activeModeMeta,
   weather,
   progressMessage,
@@ -295,12 +310,18 @@ const conversationCount = computed(() =>
     0,
   ),
 );
-// 项目已存在但没有会话时，空状态应引导“新建会话”而不是“新建项目”。
-const hasProjects = computed(
-  () => (app.workspace.value?.projects || []).length > 0,
+// 当前模式是否已有项目：空状态据此区分“先建项目”和“先建会话”。
+const hasProjects = computed(() => modeProjects.value.length > 0);
+// 面试仅在“已开始且未结束”时视为进行中；已结束的场次统一走归档展示。
+const isInterviewInProgress = computed(
+  () =>
+    Boolean(candidate.value?.interview_started) &&
+    !candidate.value?.interview_finished,
 );
 const sidebarCollapsed = ref(false);
-// 只有“恢复历史面试”这类显式操作才强制展示已结束的面试会话，普通切换页面重新进入时展示配置页。
+// 模式空间栏实例：空状态引导按钮直接打开新建项目表单或管理弹窗。
+const modeSpaceRef = ref(null);
+// 只有进行中的面试才直接进入会话页；已结束的场次展示配置页与归档提示。
 const interviewSessionPreview = ref(false);
 const sidebarWidth = ref(
   typeof window !== "undefined"
@@ -388,35 +409,19 @@ const syncRouteState = () => {
 };
 
 /**
- * 根据会话自身的问答/面试内容决定打开哪个模式，避免沿用历史遗留的 preferred_mode。
- * @param {Object|null} candidateData 当前会话的候选人状态
- * @param {string} [preferredMode] 会话保存的偏好模式
- * @returns {{ mode: string, hasInterviewContent: boolean }} 目标模式及是否有面试内容
+ * 打开当前模式的空间管理：没有项目时直接进入新建项目表单。
+ * @returns {void}
  */
-const resolveConversationEntry = (candidateData, preferredMode) => {
-  const hasInterviewContent = Boolean(
-    candidateData?.interview_started ||
-    candidateData?.interview_finished ||
-    candidateData?.interview_report ||
-    (candidateData?.interview_history || []).length,
-  );
-  const hasQaContent = (candidateData?.qa_history || []).length > 0;
-  const validPreferred = [QA_MODE, INTERVIEW_MODE].includes(preferredMode)
-    ? preferredMode
-    : "";
-  let mode = validPreferred || QA_MODE;
-  if (hasInterviewContent && hasQaContent) {
-    mode = validPreferred || INTERVIEW_MODE;
-  } else if (hasInterviewContent) {
-    mode = INTERVIEW_MODE;
-  } else if (hasQaContent) {
-    mode = QA_MODE;
+function openModeSpaceManager() {
+  if (!modeProjects.value.length) {
+    modeSpaceRef.value?.openCreateProject();
+    return;
   }
-  return { mode, hasInterviewContent };
-};
+  modeSpaceRef.value?.openManager();
+}
 
 /**
- * 切换工作台模式，并同步路由与会话偏好。
+ * 切换工作台模式：进入问答/面试时，先激活该模式最近使用的项目与会话。
  * @param {string} targetMode 目标模式
  * @param {{ sessionPreview?: boolean }} [options={}] sessionPreview 为 true 时直接展示已有面试会话
  * @returns {Promise<void>}
@@ -450,6 +455,21 @@ async function openMode(targetMode, options = {}) {
     }
   }
 
+  // 问答/面试的项目与会话相互独立，跨模式进入时先恢复该模式自己的现场。
+  // 旧版后端不返回 project_mode，此时保持原有的本地模式切换行为。
+  const activeProjectMode = candidate.value?.project_mode;
+  if (
+    targetMode !== HISTORY_MODE &&
+    app.auth.value?.authenticated &&
+    typeof activeProjectMode === "string" &&
+    activeProjectMode !== targetMode
+  ) {
+    const switched = await app.switchWorkspaceMode(targetMode);
+    if (!switched) {
+      return;
+    }
+  }
+
   // 侧栏模式入口默认先展示配置页；从会话或历史记录显式打开已有面试内容时才直接展示会话。
   interviewSessionPreview.value =
     Boolean(options.sessionPreview) && targetMode === INTERVIEW_MODE;
@@ -458,16 +478,6 @@ async function openMode(targetMode, options = {}) {
   }
   await router.push(`/workspace/${targetMode}`);
   app.setMode(targetMode);
-  // 历史模式只是查看入口，不写入会话偏好，避免切换会话时被反复带回历史页。
-  if (
-    targetMode !== HISTORY_MODE &&
-    app.workspace.value?.active_conversation_id
-  ) {
-    app.updateConversationMode(
-      app.workspace.value.active_conversation_id,
-      targetMode,
-    );
-  }
   if (targetMode === HISTORY_MODE) {
     app.loadHistoryRecords();
   }
@@ -501,17 +511,20 @@ async function handleGuideChoose(targetMode) {
 }
 
 /**
- * 创建项目空间，并通过回调通知表单是否成功。
- * @param {Object} payload 项目名称与岗位信息
+ * 在当前模式创建项目，并通过回调通知表单是否成功。
+ * @param {Object} payload 项目名称、模式与岗位信息
  * @param {(success: boolean) => void} done 创建结果回调
  * @returns {Promise<void>}
  */
 async function handleCreateProject(payload, done) {
+  const targetMode =
+    payload?.mode === INTERVIEW_MODE ? INTERVIEW_MODE : QA_MODE;
   try {
-    await app.createProject(payload);
+    await app.createProject({ ...payload, mode: targetMode });
+    interviewSessionPreview.value = false;
     done(true);
     if (route.name === "landing") {
-      await openMode(QA_MODE);
+      await openMode(targetMode);
     }
   } catch {
     done(false);
@@ -519,25 +532,20 @@ async function handleCreateProject(payload, done) {
 }
 
 /**
- * 激活项目并打开其当前会话。
+ * 激活当前模式下的项目，并展示其最近使用的会话。
  * @param {string} projectId 项目 ID
  * @returns {Promise<void>}
  */
 async function handleActivateProject(projectId) {
   try {
     await app.activateProject(projectId);
-    const entry = resolveConversationEntry(
-      app.candidate.value,
-      app.activeConversation.value?.preferred_mode,
-    );
-    await openMode(entry.mode, {
-      sessionPreview:
-        entry.mode === INTERVIEW_MODE && entry.hasInterviewContent,
-    });
   } catch {
     // 切换失败的错误提示已由 composable 写入，这里保持当前页面不跳转。
     return;
   }
+  // 只有进行中的面试才直接展示会话；已结束的场次回到配置页并展示归档提示。
+  interviewSessionPreview.value =
+    mode.value === INTERVIEW_MODE && isInterviewInProgress.value;
 }
 
 /**
@@ -561,9 +569,13 @@ async function handleTogglePinProject(projectId) {
 }
 
 async function handleDeleteProject(projectId) {
+  const scopeText =
+    app.mode.value === INTERVIEW_MODE
+      ? "项目下的面试场次会一起移除"
+      : "项目下的会话状态会一起移除";
   try {
     await ElMessageBox.confirm(
-      "确认删除这个项目吗？项目下的会话状态会一起移除。",
+      `确认删除这个项目吗？${scopeText}。`,
       "删除项目",
       {
         confirmButtonText: "确认删除",
@@ -600,23 +612,16 @@ async function handleDeleteProject(projectId) {
 async function handleCreateConversation(projectId, name, done) {
   try {
     await app.createConversation(projectId, name);
+    // 新会话没有面试内容，面试模式应回到配置页。
+    interviewSessionPreview.value = false;
     done(true);
-    // 在历史页新建会话后也要切回该会话对应的模式，否则主区会一直停在历史记录。
-    const entry = resolveConversationEntry(
-      app.candidate.value,
-      app.activeConversation.value?.preferred_mode,
-    );
-    await openMode(entry.mode, {
-      sessionPreview:
-        entry.mode === INTERVIEW_MODE && entry.hasInterviewContent,
-    });
   } catch {
     done(false);
   }
 }
 
 /**
- * 激活会话，并按会话内容打开对应模式；有面试内容时直接展示面试会话。
+ * 激活当前模式下的会话；面试模式仅在进行中时直接进入会话页。
  * @param {string} conversationId 会话 ID
  * @returns {Promise<void>}
  */
@@ -631,13 +636,8 @@ async function handleActivateConversation(conversationId) {
   if (app.workspace.value?.active_conversation_id !== conversationId) {
     return;
   }
-  const entry = resolveConversationEntry(
-    app.candidate.value,
-    app.activeConversation.value?.preferred_mode,
-  );
-  await openMode(entry.mode, {
-    sessionPreview: entry.mode === INTERVIEW_MODE && entry.hasInterviewContent,
-  });
+  interviewSessionPreview.value =
+    mode.value === INTERVIEW_MODE && isInterviewInProgress.value;
 }
 
 async function handleRenameConversation(conversationId, name, done) {
@@ -654,10 +654,12 @@ async function handleTogglePinConversation(conversationId) {
 }
 
 async function handleDeleteConversation(conversationId) {
+  const isInterviewMode = app.mode.value === INTERVIEW_MODE;
+  const entityLabel = isInterviewMode ? "面试场次" : "会话";
   try {
     await ElMessageBox.confirm(
-      "确认删除这个会话吗？该会话下的问答和面试状态会一并移除。",
-      "删除会话",
+      `确认删除这个${entityLabel}吗？该${entityLabel}下的问答和面试状态会一并移除。`,
+      `删除${entityLabel}`,
       {
         confirmButtonText: "确认删除",
         cancelButtonText: "取消",
@@ -690,30 +692,39 @@ async function handleDeleteConversation(conversationId) {
   }
 }
 
+/**
+ * 打开历史面试：可选定位到具体一条归档记录。
+ * @param {number} [recordId] 历史面试记录 ID
+ * @returns {Promise<void>}
+ */
 async function handleOpenHistoryRecord(recordId) {
   if (mode.value !== HISTORY_MODE) await openMode(HISTORY_MODE);
-  await app.openHistoryRecord(recordId);
+  if (recordId) await app.openHistoryRecord(recordId);
 }
 
-// 恢复成功后同步地址，刷新页面时仍停留在面试模式。
-async function handleRestoreHistoryRecord(recordId) {
-  if (await app.restoreHistoryRecord(recordId)) {
-    // 恢复历史面试是显式查看已结束的面试，需要保留面试会话视图。
-    interviewSessionPreview.value = true;
-    await router.push(`/workspace/${INTERVIEW_MODE}`);
+/**
+ * 结束面试后统一提示已归档，并刷新历史列表面板。
+ * @returns {Promise<void>}
+ */
+async function handleEndInterview() {
+  const ended = await endInterview();
+  if (!ended) {
+    return;
   }
+  ElMessage.success("面试已结束，本场记录已归档到历史面试。");
+  loadHistoryRecords();
 }
 
-// 首页快捷提问：先把问题写入输入框，再跳转到问答模式。
+// 首页快捷提问：先进入问答空间，再写入问题（模式切换会重置部分输入）。
 async function startQuickQuestion(question) {
-  app.setQaInput(question);
   await openMode(QA_MODE);
+  app.setQaInput(question);
 }
 
-// 首页快捷开始面试：先设置岗位，再进入模拟面试模式。
+// 首页快捷开始面试：先进入模拟面试空间，再设置岗位（切换会按项目角色重置岗位）。
 async function startRoleInterview(role) {
-  app.setSelectedRole(role);
   await openMode(INTERVIEW_MODE);
+  app.setSelectedRole(role);
 }
 
 onMounted(() => {
@@ -733,10 +744,52 @@ watch(bootstrapping, (value) => {
 });
 
 // 登录、登出或角色变化后重新校验路由，避免深链 URL 与登录态不一致。
+// 用字符串签名按值去重：接口整包同步会替换 auth 对象引用，数组 getter 会误触发，
+// 进而在模式切换响应落地后按旧路由把 mode 重置回去，引发双向激活竞态。
 watch(
-  () => [auth.value?.authenticated, auth.value?.user?.role],
+  () => `${Boolean(auth.value?.authenticated)}|${auth.value?.user?.role || ""}`,
   () => syncRouteState(),
 );
+
+// 深链或引导进入问答/面试页时，确保已激活的是该模式自己的项目与会话。
+// 用字符串签名做去重：只有真正相关的状态变化才触发，避免空模式反复请求。
+const ensuringMode = ref(false);
+const activeScopeSignature = computed(() =>
+  [
+    bootstrapping.value,
+    Boolean(auth.value?.authenticated),
+    app.mode.value,
+    candidate.value?.project_mode ?? "undefined",
+    loadingAction.value,
+  ].join("|"),
+);
+watch(activeScopeSignature, async () => {
+  const currentMode = app.mode.value;
+  const projectMode = candidate.value?.project_mode;
+  if (
+    bootstrapping.value ||
+    !auth.value?.authenticated ||
+    loadingAction.value ||
+    ensuringMode.value ||
+    ![QA_MODE, INTERVIEW_MODE].includes(currentMode)
+  ) {
+    return;
+  }
+  // 旧后端不返回 project_mode；该模式还没有可激活的会话时也无需切换。
+  if (
+    typeof projectMode !== "string" ||
+    !projectMode ||
+    projectMode === currentMode
+  ) {
+    return;
+  }
+  ensuringMode.value = true;
+  try {
+    await app.switchWorkspaceMode(currentMode);
+  } finally {
+    ensuringMode.value = false;
+  }
+});
 
 const {
   login,

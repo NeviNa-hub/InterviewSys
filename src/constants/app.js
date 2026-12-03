@@ -93,7 +93,6 @@ export const ERROR_MESSAGES = {
   REPORT: "生成报告失败，请稍后重试。",
   HISTORY_LIST: "加载历史面试失败。",
   HISTORY_DETAIL: "加载历史详情失败。",
-  HISTORY_RESTORE: "恢复历史面试失败。",
   QA_STREAM: "问答请求失败。",
   INTERVIEW_STREAM: "面试回复失败。",
   STREAM_RESUME: "继续生成失败。",

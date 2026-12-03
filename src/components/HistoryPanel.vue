@@ -30,7 +30,7 @@
 
       <div v-else-if="!records.length" class="history-empty">
         <strong>还没有历史面试记录</strong>
-        <p>完成一轮模拟面试并生成报告后，这里会自动沉淀成历史面试。</p>
+        <p>模拟面试结束时会自动归档到这里，生成报告后可在详情里下载。</p>
       </div>
 
       <div v-else-if="!filteredRecords.length" class="history-empty">
@@ -66,6 +66,7 @@
             <span v-if="record.report_file" class="history-tag"
               >报告已生成</span
             >
+            <span v-else class="history-tag">未生成报告</span>
           </div>
           <div class="history-item-meta">
             {{ formatDate(record.created_at) }}
@@ -94,7 +95,7 @@
         class="history-empty history-empty-detail"
       >
         <strong>选择一条历史面试</strong>
-        <p>你可以查看完整报告，也可以一键恢复到当前面试面板里继续复盘。</p>
+        <p>这里可以查看每场面试的得分、报告和完整对话记录。</p>
       </div>
 
       <template v-else>
@@ -140,14 +141,16 @@
               selectedRecord.role_name || "未命名岗位"
             }}</span>
             <span class="history-tag">
-              {{ selectedRecord.report_file ? "报告已生成" : "暂无报告文件" }}
+              {{ selectedRecord.report_file ? "报告已生成" : "未生成报告" }}
             </span>
           </div>
         </section>
 
-        <div class="history-detail-actions">
+        <div
+          v-if="selectedRecord.report_file"
+          class="history-detail-actions"
+        >
           <a
-            v-if="selectedRecord.report_file"
             class="primary-button history-download-button"
             :href="
               apiUrl(`/api/history/interviews/${selectedRecord.id}/download`)
@@ -156,14 +159,6 @@
           >
             下载完整报告
           </a>
-          <button
-            class="ghost-button history-restore-button"
-            type="button"
-            :disabled="Boolean(loadingAction) || isTyping"
-            @click="confirmRestore(selectedRecord.id)"
-          >
-            恢复到当前会话
-          </button>
         </div>
 
         <!-- 历史详情和正常聊天区都复用 ChatHistory，
@@ -182,7 +177,6 @@
 
 <script setup>
 import { computed, ref } from "vue";
-import { ElMessageBox } from "element-plus";
 import { Search } from "@element-plus/icons-vue";
 import { apiUrl } from "../api/client.js";
 import ChatHistory from "./ChatHistory.vue";
@@ -209,7 +203,7 @@ const props = defineProps({
 
 // 这是一个典型的“主从视图”：
 // 左侧是记录列表，右侧是当前记录详情。
-const emit = defineEmits(["refresh-history", "open-record", "restore-record", "change-page"]);
+const emit = defineEmits(["refresh-history", "open-record", "change-page"]);
 
 /**
  * 把 Element Plus 分页组件的页码变化透传给上层视图。
@@ -292,25 +286,7 @@ const roundsText = computed(() => {
 
 const reportSummary = computed(() => {
   const text = String(props.selectedRecord?.report_text || "").trim();
-  if (!text) return "暂无报告摘要，可以下载完整报告查看。";
+  if (!text) return "本场面试结束归档后未生成报告，仅保留得分与对话记录。";
   return text.length > 180 ? `${text.slice(0, 180)}…` : text;
 });
-
-/** @param {string} recordId 历史面试 ID @returns {Promise<void>} */
-const confirmRestore = async (recordId) => {
-  try {
-    await ElMessageBox.confirm(
-      "恢复后会替换当前会话的面试内容，确定继续吗？",
-      "恢复历史面试",
-      {
-        confirmButtonText: "确认恢复",
-        cancelButtonText: "取消",
-        type: "warning",
-      },
-    );
-  } catch {
-    return;
-  }
-  emit("restore-record", recordId);
-};
 </script>

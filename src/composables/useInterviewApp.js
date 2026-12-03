@@ -109,7 +109,6 @@ export function useInterviewApp() {
     langsmithStatus,
     historyRecords,
     selectedHistoryRecord,
-    workspace,
     authMode,
     loginForm,
     registerForm,
@@ -595,8 +594,8 @@ export function useInterviewApp() {
   }
 
   /**
-   * 创建带岗位信息的项目空间，失败时保留表单内容并抛出错误。
-   * @param {Object} payload 项目名称、岗位、公司、城市和 JD
+   * 在指定工作台模式（qa/interview）下创建项目，模式在创建时固定。
+   * @param {Object} payload 项目名称、模式，以及面试模式下的岗位、公司、城市和 JD
    * @returns {Promise<void>}
    */
   async function createProject(payload) {
@@ -749,22 +748,32 @@ export function useInterviewApp() {
     }
   }
 
-  let modeUpdateQueue = Promise.resolve();
-
-  function updateConversationMode(conversationId, preferredMode) {
-    const conversation = workspace.value.projects
-      .flatMap((project) => project.conversations)
-      .find((item) => item.id === conversationId);
-    if (conversation) conversation.preferred_mode = preferredMode;
-    modeUpdateQueue = modeUpdateQueue.then(() => saveConversationMode(conversationId, preferredMode));
-    return modeUpdateQueue;
-  }
-
-  async function saveConversationMode(conversationId, preferredMode) {
+  /**
+   * 切换工作台模式，并重新激活该模式最近使用的项目与会话。
+   * @param {string} targetMode 目标模式：qa 或 interview
+   * @returns {Promise<boolean>} 是否切换成功
+   */
+  async function switchWorkspaceMode(targetMode) {
+    if (isTyping.value || loadingAction.value) {
+      return false;
+    }
+    cancelSpeech();
+    appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      await apiPost(`/api/workspace/conversations/${conversationId}/mode`, { preferred_mode: preferredMode });
+      const data = await apiPost(`/api/workspace/modes/${targetMode}/activate`, {});
+      syncAppPayload(data, { mode: targetMode });
+      // 跨模式切换后，上一个模式的输入、简历和 Agent 事件都不再适用。
+      appStore.setProgressMessage("");
+      appStore.setErrorMessage("");
+      appStore.setInterviewInput("");
+      appStore.setResumeFile(null);
+      appStore.beginAgentRun("");
+      return true;
     } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, "同步会话模式失败。"));
+      appStore.setErrorMessage(normalizeErrorMessage(error, "切换工作台模式失败。"));
+      return false;
+    } finally {
+      appStore.setLoadingAction("");
     }
   }
 
@@ -803,29 +812,6 @@ export function useInterviewApp() {
       if (requestSeq === historyDetailRequestSeq) {
         appStore.setLoadingAction("");
       }
-    }
-  }
-
-  async function restoreHistoryRecord(recordId) {
-    if (isTyping.value || loadingAction.value) return false;
-    appStore.setLoadingAction(LOADING_ACTIONS.HISTORY);
-    appStore.setErrorMessage("");
-    try {
-      const result = await apiPost(`/api/history/interviews/${recordId}/restore`, {});
-      candidate.value = result.candidate;
-      // 恢复后把会话模式持久化为面试，刷新页面仍停留在面试复盘。
-      const conversationId = result.candidate?.conversation_id || workspace.value.active_conversation_id;
-      if (conversationId) {
-        await updateConversationMode(conversationId, MODES.INTERVIEW);
-      }
-      appStore.setMode(MODES.INTERVIEW);
-      appStore.beginAgentRun("");
-      return true;
-    } catch (error) {
-      appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.HISTORY_RESTORE));
-      return false;
-    } finally {
-      appStore.setLoadingAction("");
     }
   }
 
@@ -1304,7 +1290,6 @@ export function useInterviewApp() {
     loadHistoryRecords,
     selectHistoryPage,
     openHistoryRecord,
-    restoreHistoryRecord,
     sendQaMessage,
     sendInterviewMessage,
     resumeQaReply,
@@ -1321,7 +1306,7 @@ export function useInterviewApp() {
     renameConversation,
     activateConversation,
     togglePinConversation,
-    updateConversationMode,
+    switchWorkspaceMode,
     deleteConversation,
     requestStopTyping,
     setAuthMode,

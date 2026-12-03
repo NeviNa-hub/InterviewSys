@@ -9,7 +9,6 @@
     :page-size="pageSize"
     @refresh-history="emit('refresh-history')"
     @open-record="emit('open-record', $event)"
-    @restore-record="emit('restore-record', $event)"
     @change-page="emit('change-page', $event)"
   />
 </template>
@@ -28,10 +27,5 @@ defineProps({
 });
 
 // 当前 view 自己不写业务逻辑，主要负责把事件继续往上透传。
-const emit = defineEmits([
-  "refresh-history",
-  "open-record",
-  "restore-record",
-  "change-page",
-]);
+const emit = defineEmits(["refresh-history", "open-record", "change-page"]);
 </script>
