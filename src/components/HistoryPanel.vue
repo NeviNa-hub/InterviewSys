@@ -72,6 +72,18 @@
           </div>
         </button>
       </div>
+
+      <!-- 分页由后端返回的 total/page/page_size 驱动，切换页码时重新请求该页。 -->
+      <el-pagination
+        v-if="total > pageSize"
+        class="history-pagination"
+        layout="prev, pager, next"
+        :total="total"
+        :page-size="pageSize"
+        :current-page="page"
+        :disabled="loadingAction === 'history'"
+        @current-change="handlePageChange"
+      />
     </div>
 
     <div class="history-detail-card">
@@ -190,11 +202,21 @@ const props = defineProps({
     default: "",
   },
   isTyping: { type: Boolean, default: false },
+  total: { type: Number, default: 0 },
+  page: { type: Number, default: 1 },
+  pageSize: { type: Number, default: 10 },
 });
 
 // 这是一个典型的“主从视图”：
 // 左侧是记录列表，右侧是当前记录详情。
-const emit = defineEmits(["refresh-history", "open-record", "restore-record"]);
+const emit = defineEmits(["refresh-history", "open-record", "restore-record", "change-page"]);
+
+/**
+ * 把 Element Plus 分页组件的页码变化透传给上层视图。
+ * @param {number} nextPage 目标页码
+ * @returns {void}
+ */
+const handlePageChange = (nextPage) => emit("change-page", nextPage);
 
 const keyword = ref("");
 

@@ -11,6 +11,7 @@
     :can-retry="canRetry"
     :agent-events="agentEvents"
     :current-citations="currentCitations"
+    :has-project="hasProject"
     @clear-history="emit('clear-history')"
     @send="emit('send')"
     @update:inputValue="emit('update:inputValue', $event)"
@@ -35,6 +36,7 @@ defineProps({
   canRetry: { type: Boolean, default: false },
   agentEvents: { type: Array, default: () => [] },
   currentCitations: { type: Array, default: () => [] },
+  hasProject: { type: Boolean, default: false },
 });
 
 // View 层本身不写具体业务逻辑，主要承接页面结构和事件透传。

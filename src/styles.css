@@ -3809,65 +3809,16 @@ button:disabled {
   flex-wrap: wrap;
 }
 
-.report-dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  display: grid;
-  place-items: center;
-  padding: clamp(1rem, 4vw, 3rem);
-  background: rgba(15, 23, 42, 0.38);
-  backdrop-filter: blur(8px);
+/* 报告弹层基于 ElDialog：限制正文高度，长报告在弹层内部滚动。 */
+.report-dialog-shell .el-dialog__body {
+  max-height: 66vh;
+  overflow: auto;
 }
 
-.report-dialog {
-  position: relative;
-  width: min(880px, 100%);
-  max-height: min(82vh, 780px);
+.report-dialog-toolbar {
   display: flex;
-  flex-direction: column;
-  border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 28px 80px rgba(15, 23, 42, 0.24);
-  overflow: hidden;
-}
-
-.report-dialog-header {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1rem 1.2rem;
-  border-bottom: 1px solid #e7edf4;
-  background: #f7fafd;
-}
-
-.report-dialog-header .sidebar-icon-button {
-  position: absolute;
-  top: 0.82rem;
-  right: 0.9rem;
-  width: 34px;
-  height: 34px;
-  font-size: 1.15rem;
-  color: #4b5e76;
-  background: #fff;
-  border: 1px solid #d8e3f0;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
-}
-
-.report-dialog-header .sidebar-icon-button svg {
-  width: 18px;
-  height: 18px;
-}
-
-.report-dialog-header .sidebar-icon-button:hover {
-  color: #c0392b;
-  border-color: #f3b7b0;
-  background: #fff5f4;
+  justify-content: flex-end;
+  margin-bottom: 0.8rem;
 }
 
 .report-download-dialog-button {
@@ -3875,10 +3826,6 @@ button:disabled {
 }
 
 .report-dialog-content {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 1.25rem 1.35rem 1.5rem;
   color: #263243;
   line-height: 1.85;
   white-space: pre-wrap;
@@ -4748,6 +4695,22 @@ button:disabled {
   background: #fdecea;
 }
 
+/* 后端要求至少保留一个项目/会话，不可删除时按钮置灰并保留 title 提示原因。 */
+.icon-tool-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.icon-tool-button:disabled:hover {
+  color: #dce7f3;
+  background: transparent;
+}
+
+.sidebar .icon-tool-button:disabled:hover {
+  color: #666;
+  background: transparent;
+}
+
 .sidebar .sidebar-create-popover button { color: #333; }
 
 .sidebar .sidebar-create-popover button:hover {
@@ -4879,6 +4842,12 @@ button:disabled {
 }
 
 .history-search input::placeholder { color: #aaa; }
+
+.history-pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
 
 .history-list {
   display: grid;

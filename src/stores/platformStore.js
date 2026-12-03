@@ -1,6 +1,10 @@
 import { defineStore } from "pinia";
 import { apiGet, apiPut, apiPost } from "../api/client.js";
 
+// 模块级请求序号：连续刷新时只允许最后一次请求写入 Store，
+// 避免较早发出的响应返回后覆盖较新的数据。
+let dashboardRequestSeq = 0;
+
 // 管理端使用独立 Store，避免候选人聊天状态和后台统计状态相互污染。
 // Pinia Store 可以理解为“前端数据层”：页面组件负责展示，Store 负责保存后台数据和调用接口。
 export const usePlatformStore = defineStore("platform", {
@@ -31,36 +35,80 @@ export const usePlatformStore = defineStore("platform", {
   }),
   actions: {
     async loadDashboard() {
+      const requestSeq = ++dashboardRequestSeq;
       this.loading = true;
       this.error = "";
-      try {
-        // Promise.all 并行请求多个后台接口，比一个个串行请求更快。
-        // 面试可以说：后台首页需要多类数据，所以这里统一并发加载后写入 Store。
-        const [dashboard, charts, users, organizations, runs, evaluations, configuration, tasks, reports] = await Promise.all([
-          apiGet("/api/platform/dashboard"),
-          apiGet("/api/platform/charts"),
-          apiGet("/api/platform/users"),
-          apiGet("/api/platform/organizations"),
-          apiGet("/api/platform/agent-runs"),
-          apiGet("/api/platform/evaluations"),
-          apiGet("/api/platform/configuration"),
-          apiGet("/api/platform/interview-tasks"),
-          apiGet("/api/platform/reports"),
-        ]);
-        this.summary = dashboard.summary;
-        this.charts = charts.charts || this.charts;
-        this.users = users.users || [];
-        this.organizations = organizations.organizations || [];
-        this.runs = runs.runs || [];
-        this.metrics = evaluations.metrics || [];
-        this.configuration = configuration;
-        this.interviewTasks = tasks.tasks || [];
-        this.reports = reports.reports || [];
-      } catch (error) {
-        // 接口失败时不让页面白屏，而是把错误保存到 Store 给页面展示。
-        this.error = error.message || "管理台数据加载失败。";
-      } finally {
-        this.loading = false;
+      // 使用 allSettled 并行请求：某个接口失败时，其余接口的数据仍然更新，
+      // 避免单个 500 让整个后台页面变成空白。
+      const results = await Promise.allSettled([
+        apiGet("/api/platform/dashboard"),
+        apiGet("/api/platform/charts"),
+        apiGet("/api/platform/users"),
+        apiGet("/api/platform/organizations"),
+        apiGet("/api/platform/agent-runs"),
+        apiGet("/api/platform/evaluations"),
+        apiGet("/api/platform/configuration"),
+        apiGet("/api/platform/interview-tasks"),
+        apiGet("/api/platform/reports"),
+      ]);
+      if (requestSeq !== dashboardRequestSeq) {
+        // 期间又发起了更新的一次刷新，本次旧结果直接丢弃。
+        return;
+      }
+      const [dashboard, charts, users, organizations, runs, evaluations, configuration, tasks, reports] = results;
+      const failures = [];
+      if (dashboard.status === "fulfilled") {
+        this.summary = dashboard.value.summary;
+      } else {
+        failures.push(dashboard.reason);
+      }
+      if (charts.status === "fulfilled") {
+        this.charts = charts.value.charts || this.charts;
+      } else {
+        failures.push(charts.reason);
+      }
+      if (users.status === "fulfilled") {
+        this.users = users.value.users || [];
+      } else {
+        failures.push(users.reason);
+      }
+      if (organizations.status === "fulfilled") {
+        this.organizations = organizations.value.organizations || [];
+      } else {
+        failures.push(organizations.reason);
+      }
+      if (runs.status === "fulfilled") {
+        this.runs = runs.value.runs || [];
+      } else {
+        failures.push(runs.reason);
+      }
+      if (evaluations.status === "fulfilled") {
+        this.metrics = evaluations.value.metrics || [];
+      } else {
+        failures.push(evaluations.reason);
+      }
+      if (configuration.status === "fulfilled") {
+        this.configuration = configuration.value;
+      } else {
+        failures.push(configuration.reason);
+      }
+      if (tasks.status === "fulfilled") {
+        this.interviewTasks = tasks.value.tasks || [];
+      } else {
+        failures.push(tasks.reason);
+      }
+      if (reports.status === "fulfilled") {
+        this.reports = reports.value.reports || [];
+      } else {
+        failures.push(reports.reason);
+      }
+      this.loading = false;
+      if (failures.length) {
+        const firstMessage = failures[0]?.message || "部分管理台数据加载失败。";
+        this.error =
+          failures.length === 1
+            ? firstMessage
+            : `${firstMessage}（共 ${failures.length} 个接口加载失败，其余数据已刷新）`;
       }
     },
     async createOrganization(name) {

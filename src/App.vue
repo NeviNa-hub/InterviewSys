@@ -35,7 +35,7 @@
       <LandingView
         v-if="isLandingRoute"
         :auth="auth"
-        :history-count="historyRecords.length"
+        :history-count="historyTotal"
         :project-count="workspace.projects.length"
         :conversation-count="conversationCount"
         :role-options="meta.role_options"
@@ -70,7 +70,7 @@
           :loading-action="loadingAction"
           :is-typing="isTyping"
           :mode="mode"
-          :history-count="historyRecords.length"
+          :history-count="historyTotal"
           @go-landing="goLanding"
           @open-mode="openMode"
           @open-platform="openPlatform"
@@ -138,6 +138,7 @@
             :can-retry="canRetryCurrentReply"
             :agent-events="agentEvents"
             :current-citations="currentCitations"
+            :has-project="hasProjects"
             @clear-history="clearQaHistory"
             @send="sendQaMessage"
             @update:inputValue="setQaInput"
@@ -167,6 +168,7 @@
             :can-resume="canResumeCurrentReply"
             :can-retry="canRetryCurrentReply"
             :session-preview="interviewSessionPreview"
+            :has-project="hasProjects"
             :agent-events="agentEvents"
             :current-citations="currentCitations"
             @update:selectedRole="setSelectedRole"
@@ -191,9 +193,13 @@
             :selected-record="selectedHistoryRecord"
             :loading-action="loadingAction"
             :is-typing="isTyping"
+            :total="historyTotal"
+            :page="historyPage"
+            :page-size="historyPageSize"
             @refresh-history="loadHistoryRecords"
             @open-record="handleOpenHistoryRecord"
             @restore-record="handleRestoreHistoryRecord"
+            @change-page="selectHistoryPage"
           />
         </main>
       </div>
@@ -240,6 +246,9 @@ const {
   bootstrapping,
   auth,
   historyRecords,
+  historyTotal,
+  historyPage,
+  historyPageSize,
   workspace,
   meta,
   authMode,
@@ -285,6 +294,10 @@ const conversationCount = computed(() =>
     (total, project) => total + (project.conversations?.length || 0),
     0,
   ),
+);
+// 项目已存在但没有会话时，空状态应引导“新建会话”而不是“新建项目”。
+const hasProjects = computed(
+  () => (app.workspace.value?.projects || []).length > 0,
 );
 const sidebarCollapsed = ref(false);
 // 只有“恢复历史面试”这类显式操作才强制展示已结束的面试会话，普通切换页面重新进入时展示配置页。
@@ -688,6 +701,7 @@ const {
   resumeInterviewReply,
   retryInterviewReply,
   loadHistoryRecords,
+  selectHistoryPage,
   setQaInput,
 } = app;
 </script>

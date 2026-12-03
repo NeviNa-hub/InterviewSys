@@ -14,6 +14,7 @@
     :can-resume="canResume"
     :can-retry="canRetry"
     :session-preview="sessionPreview"
+    :has-project="hasProject"
     :agent-events="agentEvents"
     :current-citations="currentCitations"
     @update:selectedRole="emit('update:selectedRole', $event)"
@@ -50,6 +51,7 @@ defineProps({
   canResume: { type: Boolean, default: false },
   canRetry: { type: Boolean, default: false },
   sessionPreview: { type: Boolean, default: false },
+  hasProject: { type: Boolean, default: false },
   agentEvents: { type: Array, default: () => [] },
   currentCitations: { type: Array, default: () => [] },
 });

@@ -141,8 +141,13 @@
             </button>
             <button
               class="icon-tool-button danger"
-              title="删除项目"
+              :title="
+                visibleProjects.length <= 1
+                  ? '至少需要保留一个项目'
+                  : '删除项目'
+              "
               aria-label="删除项目"
+              :disabled="visibleProjects.length <= 1"
               @click="emit('delete-project', project.id)"
             >
               <Delete />
@@ -293,8 +298,13 @@
               </button>
               <button
                 class="icon-tool-button danger"
-                title="删除会话"
+                :title="
+                  project.conversations.length <= 1
+                    ? '每个项目至少需要保留一个会话'
+                    : '删除会话'
+                "
                 aria-label="删除会话"
+                :disabled="project.conversations.length <= 1"
                 @click="emit('delete-conversation', conversation.id)"
               >
                 <Delete />
@@ -425,6 +435,14 @@ const roleChoices = computed(() => [
 // 点击项目主区域时切换为当前项目，同时保留展开/收起能力。
 const handleProjectSelect = (project) => {
   const isActive = props.activeProjectId === project.id;
+  // 后端要求项目下至少有一个会话才能激活；
+  // 空项目直接展开并打开“新建会话”表单，避免发出必然失败的激活请求。
+  if (!(project.conversations || []).length) {
+    openedProjectIds.value = { ...openedProjectIds.value, [project.id]: true };
+    conversationName.value = "";
+    showConversationFormFor.value = project.id;
+    return;
+  }
   toggleProjectOpen(project);
   if (!isActive) {
     emit("activate-project", project.id);

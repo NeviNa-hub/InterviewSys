@@ -10,153 +10,179 @@
     >
       <div class="interview-setup-card project-required-card">
         <div class="interview-setup-copy">
-          <span class="setup-eyebrow">请先新建项目</span>
-          <h2>选择一个项目开始面试</h2>
-          <p>
+          <span class="setup-eyebrow">{{
+            hasProject ? "请先新建会话" : "请先新建项目"
+          }}</span>
+          <h2>
+            {{
+              hasProject ? "在你的项目中新建一个会话" : "选择一个项目开始面试"
+            }}
+          </h2>
+          <p v-if="hasProject">
+            项目已经创建，但还没有会话。面试记录保存在会话中，请到左侧"项目空间"里为项目新建一个会话，然后回到这里开始。
+          </p>
+          <p v-else>
             面试记录会按项目归类保存。请从左侧侧栏先新建一个项目（例如"前端开发求职"或"数据分析岗位练习"），然后回到这里开始。
           </p>
         </div>
         <div class="project-required-tip">
-          <div class="tip-step">① 左侧"项目空间" → 点"新建项目"</div>
-          <div class="tip-step">② 填写项目岗位、公司等信息</div>
-          <div class="tip-step">③ 回到这里开始面试</div>
+          <template v-if="hasProject">
+            <div class="tip-step">① 左侧"项目空间" → 找到你的项目</div>
+            <div class="tip-step">② 点项目行右侧"+" → 新建会话</div>
+            <div class="tip-step">③ 回到这里开始面试</div>
+          </template>
+          <template v-else>
+            <div class="tip-step">① 左侧"项目空间" → 点"新建项目"</div>
+            <div class="tip-step">② 填写项目岗位、公司等信息</div>
+            <div class="tip-step">③ 回到这里开始面试</div>
+          </template>
         </div>
       </div>
     </section>
 
     <section v-else-if="showSetupPanel" class="interview-setup-shell">
-      <div class="interview-setup-card interview-settings" :aria-busy="isPreparing">
+      <div
+        class="interview-setup-card interview-settings"
+        :aria-busy="isPreparing"
+      >
         <div :inert="isPreparing">
-        <div class="config-grid">
-          <div class="config-item">
-            <label for="interview-role">目标岗位</label>
-            <select
-              id="interview-role"
-              class="text-input"
-              :value="selectedRole"
-              @change="emit('update:selectedRole', $event.target.value)"
-            >
-              <option v-for="role in roleChoices" :key="role" :value="role">
-                {{ role }}
-              </option>
-            </select>
+          <div class="config-grid">
+            <div class="config-item">
+              <label for="interview-role">目标岗位</label>
+              <select
+                id="interview-role"
+                class="text-input"
+                :value="selectedRole"
+                @change="emit('update:selectedRole', $event.target.value)"
+              >
+                <option v-for="role in roleChoices" :key="role" :value="role">
+                  {{ role }}
+                </option>
+              </select>
+            </div>
+
+            <div class="config-item">
+              <label for="interview-resume">上传简历（可选）</label>
+              <input
+                id="interview-resume"
+                class="file-input"
+                type="file"
+                accept=".pdf,.docx,.txt,.md"
+                @change="
+                  emit('resume-file-change', $event.target.files?.[0] || null)
+                "
+              />
+              <div class="config-file-meta">
+                <span v-if="resumeFile">待上传：{{ resumeFile.name }}</span>
+                <span v-else-if="candidate && candidate.resume_filename">
+                  {{ resumeSourceLabel }}：{{ candidate.resume_filename }}
+                </span>
+                <span v-else>未选择简历，本轮将按岗位通用能力进行面试。</span>
+              </div>
+              <label v-if="resumeFile" class="resume-default-option">
+                <input
+                  v-model="saveResumeAsDefault"
+                  type="checkbox"
+                  :disabled="Boolean(loadingAction) || isTyping"
+                />
+                <span>同时设为项目默认简历</span>
+              </label>
+              <div v-if="resumeFile" class="resume-scope-tip">
+                不勾选则仅覆盖当前会话，其他会话仍使用项目默认简历。
+              </div>
+              <div
+                v-if="!resumeFile && candidate && candidate.resume_filename"
+                class="config-actions"
+              >
+                <button
+                  class="text-button"
+                  type="button"
+                  :disabled="loadingAction === 'resume-clear'"
+                  @click="handleClearResume"
+                >
+                  {{ clearResumeLabel }}
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div class="config-item">
-            <label for="interview-resume">上传简历（可选）</label>
-            <input
-              id="interview-resume"
-              class="file-input"
-              type="file"
-              accept=".pdf,.docx,.txt,.md"
-              @change="
-                emit('resume-file-change', $event.target.files?.[0] || null)
-              "
-            />
-            <div class="config-file-meta">
-              <span v-if="resumeFile">待上传：{{ resumeFile.name }}</span>
-              <span v-else-if="candidate && candidate.resume_filename">
-                {{ resumeSourceLabel }}：{{ candidate.resume_filename }}
-              </span>
-              <span v-else>未选择简历，本轮将按岗位通用能力进行面试。</span>
-            </div>
-            <label v-if="resumeFile" class="resume-default-option">
-              <input
-                v-model="saveResumeAsDefault"
-                type="checkbox"
-                :disabled="Boolean(loadingAction) || isTyping"
-              />
-              <span>同时设为项目默认简历</span>
-            </label>
-            <div v-if="resumeFile" class="resume-scope-tip">
-              不勾选则仅覆盖当前会话，其他会话仍使用项目默认简历。
-            </div>
-            <div
-              v-if="!resumeFile && candidate && candidate.resume_filename"
-              class="config-actions"
-            >
+          <div class="config-item interview-theme-picker">
+            <label>主题模式</label>
+            <div class="theme-mode-list interview-theme-list">
               <button
-                class="text-button"
-                type="button"
-                :disabled="loadingAction === 'resume-clear'"
-                @click="handleClearResume"
+                v-for="item in themeCards"
+                :key="item.value"
+                :class="[
+                  'theme-mode-card',
+                  themeMode === item.value ? 'active' : '',
+                ]"
+                :data-theme="item.value"
+                :aria-pressed="themeMode === item.value"
+                @click="emit('update:themeMode', item.value)"
               >
-                {{ clearResumeLabel }}
+                <strong
+                  ><span class="theme-symbol" aria-hidden="true">{{
+                    item.value === "serious"
+                      ? "◎"
+                      : item.value === "light"
+                        ? "☏"
+                        : "ϟ"
+                  }}</span
+                  >{{ item.title }}</strong
+                >
+                <span>{{ item.subtitle }}</span>
               </button>
             </div>
           </div>
-        </div>
 
-        <div class="config-item interview-theme-picker">
-          <label>主题模式</label>
-          <div class="theme-mode-list interview-theme-list">
+          <div class="settings-options">
+            <span class="settings-row-label">其他选项</span>
+            <label class="digital-toggle-card">
+              <input v-model="digitalEnabled" type="checkbox" />
+              <span>
+                <strong>开启数字面试官</strong>
+                <small>支持面试官形象、语音播报和语音输入。</small>
+              </span>
+            </label>
+
+            <div class="setup-info-banner">
+              {{
+                resumeFile || candidate?.resume_filename
+                  ? "开始后将结合所选简历和目标岗位提问。"
+                  : "如果不上传简历，系统会按岗位通用能力推进本轮面试。"
+              }}
+            </div>
+          </div>
+
+          <div class="interview-setup-actions">
+            <button class="ghost-button" @click="handleCancelSetup">
+              {{ hasInterviewSession ? "返回当前面试" : "取消" }}
+            </button>
             <button
-              v-for="item in themeCards"
-              :key="item.value"
-              :class="[
-                'theme-mode-card',
-                themeMode === item.value ? 'active' : '',
-              ]"
-              :data-theme="item.value"
-              :aria-pressed="themeMode === item.value"
-              @click="emit('update:themeMode', item.value)"
+              class="primary-button interview-start-button"
+              :disabled="Boolean(loadingAction) || isTyping"
+              @click="handleStartInterview"
             >
-              <strong
-                ><span class="theme-symbol" aria-hidden="true">{{
-                  item.value === "serious"
-                    ? "◎"
-                    : item.value === "light"
-                      ? "☏"
-                      : "ϟ"
-                }}</span
-                >{{ item.title }}</strong
-              >
-              <span>{{ item.subtitle }}</span>
+              {{
+                ["interview-start", "resume"].includes(loadingAction)
+                  ? "准备中..."
+                  : hasInterviewSession
+                    ? "开始 / 重置面试"
+                    : "开始本轮面试"
+              }}
             </button>
           </div>
         </div>
-
-        <div class="settings-options">
-          <span class="settings-row-label">其他选项</span>
-          <label class="digital-toggle-card">
-            <input v-model="digitalEnabled" type="checkbox" />
-            <span>
-              <strong>开启数字面试官</strong>
-              <small>支持面试官形象、语音播报和语音输入。</small>
-            </span>
-          </label>
-
-          <div class="setup-info-banner">
-            {{
-              resumeFile || candidate?.resume_filename
-                ? "开始后将结合所选简历和目标岗位提问。"
-                : "如果不上传简历，系统会按岗位通用能力推进本轮面试。"
-            }}
-          </div>
-        </div>
-
-        <div class="interview-setup-actions">
-          <button class="ghost-button" @click="handleCancelSetup">
-            {{ hasInterviewSession ? "返回当前面试" : "取消" }}
-          </button>
-          <button
-            class="primary-button interview-start-button"
-            :disabled="Boolean(loadingAction) || isTyping"
-            @click="handleStartInterview"
-          >
-            {{
-              ["interview-start", "resume"].includes(loadingAction)
-                ? "准备中..."
-                : hasInterviewSession
-                  ? "开始 / 重置面试"
-                  : "开始本轮面试"
-            }}
-          </button>
-        </div>
-        </div>
-        <div v-if="isPreparing" class="interview-preparing-mask" role="status" aria-live="polite">
+        <div
+          v-if="isPreparing"
+          class="interview-preparing-mask"
+          role="status"
+          aria-live="polite"
+        >
           <span class="interview-preparing-spinner" aria-hidden="true"></span>
-          <strong>{{ loadingAction === 'resume' ? '正在解析简历…' : '正在准备面试…' }}</strong>
+          <strong>{{
+            loadingAction === "resume" ? "正在解析简历…" : "正在准备面试…"
+          }}</strong>
           <span>正在生成本轮面试内容，请稍候</span>
         </div>
       </div>
@@ -352,33 +378,24 @@
       </section>
     </template>
 
-    <div
-      v-if="showReportDialog"
-      class="report-dialog-backdrop"
-      @click.self="showReportDialog = false"
+    <el-dialog
+      v-model="showReportDialog"
+      title="面试报告"
+      width="min(760px, 92vw)"
+      class="report-dialog-shell"
     >
-      <section class="report-dialog">
-        <header class="report-dialog-header">
-          <a
-            class="primary-button report-download-dialog-button"
-            :href="apiUrl('/api/interview/report/download')"
-            download
-            >下载面试报告</a
-          >
-          <button
-            class="sidebar-icon-button"
-            type="button"
-            title="关闭"
-            @click="showReportDialog = false"
-          >
-            ×
-          </button>
-        </header>
-        <article class="report-dialog-content">
-          {{ candidate?.interview_report }}
-        </article>
-      </section>
-    </div>
+      <div class="report-dialog-toolbar">
+        <a
+          class="primary-button report-download-dialog-button"
+          :href="apiUrl('/api/interview/report/download')"
+          download
+          >下载面试报告</a
+        >
+      </div>
+      <article class="report-dialog-content">
+        {{ candidate?.interview_report }}
+      </article>
+    </el-dialog>
   </section>
 </template>
 
@@ -408,6 +425,7 @@ import DigitalInterviewer from "./DigitalInterviewer.vue";
  * @property {boolean} canResume 最后一条回复是否可继续生成
  * @property {boolean} canRetry 最后一条回复是否可重试
  * @property {boolean} sessionPreview 是否强制展示已结束的面试会话（用于历史面试恢复）
+ * @property {boolean} hasProject 是否已有项目空间（用于区分“新建项目/新建会话”空状态）
  * @property {Array} agentEvents Agent 执行事件
  * @property {Array} currentCitations 本轮引用证据
  */
@@ -426,6 +444,7 @@ const props = defineProps({
   canResume: { type: Boolean, default: false },
   canRetry: { type: Boolean, default: false },
   sessionPreview: { type: Boolean, default: false },
+  hasProject: { type: Boolean, default: false },
   agentEvents: { type: Array, default: () => [] },
   currentCitations: { type: Array, default: () => [] },
 });
@@ -456,7 +475,9 @@ const hasActiveInterview = computed(() =>
   ),
 );
 // 简历上传与首题生成共用配置区域遮罩。
-const isPreparing = computed(() => ["interview-start", "resume"].includes(props.loadingAction));
+const isPreparing = computed(() =>
+  ["interview-start", "resume"].includes(props.loadingAction),
+);
 const showSetupPanel = ref(
   !(props.sessionPreview && props.candidate?.interview_started) &&
     !hasActiveInterview.value,
@@ -512,7 +533,9 @@ const configuredQuestionCount = computed(() =>
 );
 // 只展示报告文件名，避免把服务器绝对路径暴露在页面上。
 const reportFileName = computed(() =>
-  String(props.candidate?.interview_report_file || "").split(/[\\/]/).pop(),
+  String(props.candidate?.interview_report_file || "")
+    .split(/[\\/]/)
+    .pop(),
 );
 const themeCards = computed(() => [
   { value: THEME_MODES.SERIOUS, ...THEME_LABELS[THEME_MODES.SERIOUS] },
@@ -544,6 +567,17 @@ watch(
   () => props.candidate?.interview_started,
   (nextValue) => {
     showSetupPanel.value = !nextValue;
+  },
+);
+
+// 恢复历史面试时，编排层会先切到面试模式，App.vue 随后才把 sessionPreview 置为 true。
+// 这里监听 preview 变化，确保恢复后直接展示面试会话与报告，而不是停留在配置页。
+watch(
+  () => props.sessionPreview,
+  (preview) => {
+    if (preview && props.candidate?.interview_started) {
+      showSetupPanel.value = false;
+    }
   },
 );
 
@@ -920,15 +954,34 @@ function handleVoiceInput(transcript) {
 }
 
 @media (min-width: 1001px) and (max-height: 850px) {
-  .interview-settings .config-item, .interview-settings .settings-options { padding-block: 8px; }
-  .interview-settings .theme-mode-card { min-height: 80px; padding: 10px 12px; }
-  .interview-settings .theme-symbol { width: 30px; height: 30px; font-size: 20px; }
-  .interview-settings .config-file-meta { margin-top: 0; }
-  .interview-settings .config-actions .text-button { padding-block: 0; }
-  .interview-settings .interview-setup-actions { margin-top: 8px; padding-top: 10px; }
+  .interview-settings .config-item,
+  .interview-settings .settings-options {
+    padding-block: 8px;
+  }
+  .interview-settings .theme-mode-card {
+    min-height: 80px;
+    padding: 10px 12px;
+  }
+  .interview-settings .theme-symbol {
+    width: 30px;
+    height: 30px;
+    font-size: 20px;
+  }
+  .interview-settings .config-file-meta {
+    margin-top: 0;
+  }
+  .interview-settings .config-actions .text-button {
+    padding-block: 0;
+  }
+  .interview-settings .interview-setup-actions {
+    margin-top: 8px;
+    padding-top: 10px;
+  }
 }
 
-.interview-settings { position: relative; }
+.interview-settings {
+  position: relative;
+}
 .interview-preparing-mask {
   position: absolute;
   inset: 0;
@@ -950,10 +1003,16 @@ function handleVoiceInput(transcript) {
   border: 3px solid #ddd;
   border-top-color: #111;
   border-radius: 50%;
-  animation: interview-preparing-spin .8s linear infinite;
+  animation: interview-preparing-spin 0.8s linear infinite;
 }
-@keyframes interview-preparing-spin { to { transform: rotate(360deg); } }
+@keyframes interview-preparing-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .interview-preparing-spinner { animation-duration: 2s; }
+  .interview-preparing-spinner {
+    animation-duration: 2s;
+  }
 }
 </style>

@@ -42,9 +42,13 @@ export const useAppStore = defineStore("app", {
     langsmithStatus: "",
 
     // 历史面试和工作区是“产品化”的核心状态：
-    // - historyRecords：历史面试报告列表。
+    // - historyRecords：当前页的历史面试报告列表。
+    // - historyTotal/historyPage/historyPageSize：后端分页返回的总数、页码和每页条数。
     // - workspace：项目空间、会话列表、当前激活项目和会话。
     historyRecords: [],
+    historyTotal: 0,
+    historyPage: 1,
+    historyPageSize: 10,
     selectedHistoryRecord: DEFAULT_HISTORY_DETAIL,
     workspace: { ...DEFAULT_WORKSPACE },
 
@@ -201,6 +205,19 @@ export const useAppStore = defineStore("app", {
     setSelectedHistoryRecord(record) {
       this.selectedHistoryRecord = record;
     },
+    /**
+     * 更新历史列表分页状态。
+     * @param {Object} payload 分页信息
+     * @param {number} [payload.page] 当前页码
+     * @param {number} [payload.pageSize] 每页条数
+     * @param {number} [payload.total] 记录总数
+     * @returns {void}
+     */
+    setHistoryPagination({ page, pageSize, total } = {}) {
+      if (Number.isFinite(Number(page))) this.historyPage = Math.max(1, Number(page));
+      if (Number.isFinite(Number(pageSize))) this.historyPageSize = Math.max(1, Number(pageSize));
+      if (Number.isFinite(Number(total))) this.historyTotal = Math.max(0, Number(total));
+    },
     setTypingState(payload) {
       this.typingState = payload;
     },
@@ -260,7 +277,11 @@ export const useAppStore = defineStore("app", {
       this.langsmithStatus = data.langsmith?.enabled
         ? `LangSmith 调试已开启，当前项目：${data.langsmith.project || "interview-coach-debug"}`
         : "LangSmith 调试当前未开启。";
-      this.historyRecords = data.history_records || [];
+      // 首屏后端仍返回完整历史列表，这里按分页大小截取第一页，总数用于分页组件。
+      const initialHistory = data.history_records || [];
+      this.historyTotal = initialHistory.length;
+      this.historyPage = 1;
+      this.historyRecords = initialHistory.slice(0, this.historyPageSize);
       this.workspace = data.workspace || { ...DEFAULT_WORKSPACE };
       const activeProject = (this.workspace.projects || []).find(
         (project) => project.id === this.workspace.active_project_id,
@@ -285,6 +306,8 @@ export const useAppStore = defineStore("app", {
       this.auth = { ...DEFAULT_AUTH };
       this.candidate = null;
       this.historyRecords = [];
+      this.historyTotal = 0;
+      this.historyPage = 1;
       this.selectedHistoryRecord = DEFAULT_HISTORY_DETAIL;
       this.workspace = { ...DEFAULT_WORKSPACE };
       this.mode = MODES.QA;

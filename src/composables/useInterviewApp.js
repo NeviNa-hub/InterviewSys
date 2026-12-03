@@ -1,6 +1,6 @@
 ﻿import { ref, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
-import { apiDelete, apiGet, apiPut, apiPost, apiStreamPost } from "../api/client.js";
+import { apiDelete, apiGet, apiPut, apiPost, apiStreamPost, setUnauthorizedHandler } from "../api/client.js";
 import {
   ERROR_MESSAGES,
   LOADING_ACTIONS,
@@ -13,8 +13,68 @@ import { useAppStore } from "../stores/appStore.js";
 import { cloneValue } from "../utils/clone.js";
 import { debounce } from "../utils/timing.js";
 
-// 模型生成、简历解析、知识库导入属于长耗时请求，不能沿用全局 20 秒超时。
-const LONG_REQUEST_TIMEOUT_MS = 180000;
+// 模型生成、简历解析、面试启停属于长耗时请求，不能沿用全局 20 秒超时。
+const LONG_REQUEST_TIMEOUT_MS = 300000;
+// 面试启动已改为后台任务，轮询最多等待 10 分钟（实测首问约 3 分钟）。
+const INTERVIEW_START_TIMEOUT_MS = 600000;
+// 面试报告需要汇总整场对话，后端实测可达十分钟级，轮询上限放宽到 20 分钟。
+const REPORT_TIMEOUT_MS = 1200000;
+// 后台任务状态轮询间隔。
+const JOB_POLL_INTERVAL_MS = 2500;
+// 流式响应连续 180 秒没有任何新数据时主动中断，避免页面无限等待。
+const STREAM_IDLE_TIMEOUT_MS = 180000;
+
+/**
+ * 读取一段流式数据，空闲超过上限时中止请求并抛出可读错误。
+ * @param {ReadableStreamDefaultReader<Uint8Array>} reader NDJSON 流读取器
+ * @param {AbortController} controller 本轮流式请求的控制器
+ * @returns {Promise<ReadableStreamReadResult<Uint8Array>>} 单次读取结果
+ */
+const readStreamChunkWithTimeout = (reader, controller) =>
+  new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("流式响应长时间没有新数据，已自动中断，请重试本轮回答。"));
+    }, STREAM_IDLE_TIMEOUT_MS);
+    reader.read().then(
+      (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+
+/**
+ * 轮询面试后台任务（启动/报告），直到完成、失败或超时。
+ * @param {string} statusPath 状态接口路径，例如 /api/interview/start/status
+ * @param {string} runId 后台任务 ID
+ * @param {number} timeoutMs 最长等待毫秒数
+ * @param {(elapsedSeconds: number) => void} [onTick] 每次轮询时的进度回调
+ * @returns {Promise<Object>} 任务完成时的状态响应
+ */
+const pollInterviewJob = async (statusPath, runId, timeoutMs, onTick) => {
+  const startedAt = Date.now();
+  while (true) {
+    const result = await apiGet(`${statusPath}?run_id=${encodeURIComponent(runId)}`);
+    if (result.status === "completed") {
+      return result;
+    }
+    if (result.status === "failed" || result.status === "cancelled") {
+      throw new Error(result.detail || "后台任务执行失败，请稍后重试。");
+    }
+    if (Date.now() - startedAt > timeoutMs) {
+      throw new Error("后台任务等待超时，请稍后刷新页面查看结果。");
+    }
+    if (onTick) {
+      onTick(Math.floor((Date.now() - startedAt) / 1000));
+    }
+    await new Promise((resolve) => setTimeout(resolve, JOB_POLL_INTERVAL_MS));
+  }
+};
 
 export function useInterviewApp() {
   const firstReplySeconds = ref(null);
@@ -91,6 +151,19 @@ export function useInterviewApp() {
       window.speechSynthesis.cancel();
     }
   };
+
+  // 全局 401 处理：登录态失效时停止生成、清空用户状态并退回登录页。
+  // 登录/注册接口本身的 401（账号密码错误）不会重置，因为此时尚未登录。
+  setUnauthorizedHandler(() => {
+    if (!auth.value?.authenticated) {
+      return;
+    }
+    cancelSpeech();
+    finishFirstReplyWait();
+    typingState.value?.controller?.abort();
+    appStore.resetAfterLogout();
+    appStore.setErrorMessage("登录状态已失效，请重新登录。");
+  });
 
   onBeforeUnmount(() => {
     finishFirstReplyWait();
@@ -374,8 +447,28 @@ export function useInterviewApp() {
       }
       // 开始面试不是只生成一句话：
       // 后端会初始化 interview_state、结合后台岗位模板/题库、生成首个问题。
+      // 启动已改为后台任务，接口立即返回 run_id，再轮询到首个问题生成完成。
       const result = await apiPost("/api/interview/start", { role: selectedRole.value }, { timeout: LONG_REQUEST_TIMEOUT_MS });
-      candidate.value = result.candidate;
+      if (result.status === "running" && result.run_id) {
+        appStore.setProgressMessage("正在准备面试，请稍候...");
+        const status = await pollInterviewJob(
+          "/api/interview/start/status",
+          result.run_id,
+          INTERVIEW_START_TIMEOUT_MS,
+          (elapsedSeconds) => {
+            appStore.setProgressMessage(
+              `正在准备面试，已等待 ${elapsedSeconds} 秒（通常需要约 3 分钟）...`,
+            );
+          },
+        );
+        if (!status.candidate) {
+          throw new Error(status.detail || "面试启动完成，但当前会话未找到结果，请刷新页面重试。");
+        }
+        candidate.value = status.candidate;
+      } else {
+        // 兼容旧版后端：同步返回 candidate。
+        candidate.value = result.candidate;
+      }
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.INTERVIEW_START));
     } finally {
@@ -411,33 +504,63 @@ export function useInterviewApp() {
     cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.REPORT);
     appStore.setErrorMessage("");
-    appStore.setProgressMessage("正在整理面试记录...");
-    const timer = window.setTimeout(() => {
-      appStore.setProgressMessage("正在生成报告...");
-    }, 700);
+    appStore.setProgressMessage("正在生成报告...");
+    // 报告生成耗时较长，按秒刷新等待时长，让用户确认系统仍在工作。
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      appStore.setProgressMessage(`正在生成报告，已等待 ${elapsed} 秒（通常需要数分钟）...`);
+    }, 1000);
     try {
+      // 报告生成已改为后台任务，接口立即返回 run_id，再轮询到报告产出完成。
       const result = await apiPost("/api/interview/report", {}, { timeout: LONG_REQUEST_TIMEOUT_MS });
-      candidate.value = result.candidate;
+      if (result.status === "running" && result.run_id) {
+        const status = await pollInterviewJob(
+          "/api/interview/report/status",
+          result.run_id,
+          REPORT_TIMEOUT_MS,
+        );
+        if (!status.candidate) {
+          throw new Error(status.detail || "报告生成完成，但当前会话未找到结果，请刷新页面重试。");
+        }
+        candidate.value = status.candidate;
+      } else {
+        // 兼容旧版后端：同步返回 candidate。
+        candidate.value = result.candidate;
+      }
       await loadHistoryRecordsImmediate();
       appStore.setMode(MODES.INTERVIEW);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.REPORT));
     } finally {
-      window.clearTimeout(timer);
+      window.clearInterval(timer);
       appStore.setLoadingAction("");
       appStore.setProgressMessage("");
     }
   }
 
-  async function loadHistoryRecordsImmediate() {
+  /**
+   * 加载历史面试某一页数据，分页信息以接口返回为准。
+   * @param {Object} [options={}] 加载选项
+   * @param {number} [options.page] 目标页码，默认使用当前页码
+   * @returns {Promise<void>}
+   */
+  async function loadHistoryRecordsImmediate(options = {}) {
     if (!auth.value.authenticated) {
       return;
     }
+    const page = Math.max(1, Number(options.page || appStore.historyPage || 1));
+    const pageSize = appStore.historyPageSize || 10;
     appStore.setLoadingAction(LOADING_ACTIONS.HISTORY);
     appStore.setErrorMessage("");
     try {
-      const result = await apiGet("/api/history/interviews");
+      const result = await apiGet(`/api/history/interviews?page=${page}&page_size=${pageSize}`);
       historyRecords.value = result.records || [];
+      appStore.setHistoryPagination({
+        page: Number(result.page) || page,
+        pageSize: Number(result.page_size) || pageSize,
+        total: Number.isFinite(Number(result.total)) ? Number(result.total) : historyRecords.value.length,
+      });
       if (selectedHistoryRecord.value && !historyRecords.value.some((record) => record.id === selectedHistoryRecord.value.id)) {
         appStore.setSelectedHistoryRecord(null);
       }
@@ -446,6 +569,17 @@ export function useInterviewApp() {
     } finally {
       appStore.setLoadingAction("");
     }
+  }
+
+  /**
+   * 切换历史列表页码并加载对应页数据。
+   * @param {number} page 目标页码
+   * @returns {Promise<void>}
+   */
+  async function selectHistoryPage(page) {
+    const targetPage = Math.max(1, Number(page) || 1);
+    appStore.setHistoryPagination({ page: targetPage });
+    await loadHistoryRecordsImmediate({ page: targetPage });
   }
 
   async function completeOnboarding(completed = true) {
@@ -883,7 +1017,7 @@ export function useInterviewApp() {
       let buffer = "";
 
       while (true) {
-        const { done, value } = await reader.read();
+        const { done, value } = await readStreamChunkWithTimeout(reader, controller);
         if (done) {
           break;
         }
@@ -1168,6 +1302,7 @@ export function useInterviewApp() {
     endInterview,
     generateReport,
     loadHistoryRecords,
+    selectHistoryPage,
     openHistoryRecord,
     restoreHistoryRecord,
     sendQaMessage,

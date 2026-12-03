@@ -41,11 +41,52 @@ const request = axios.create({
   withCredentials: true,
 });
 
+// 会话失效时的全局处理器：由 composable 注入，统一退回登录页。
+let unauthorizedHandler = null;
+
+/**
+ * 注册 401（未登录/会话过期）的全局处理函数。
+ * @param {() => void} handler 会话失效时的处理逻辑
+ * @returns {void}
+ */
+export const setUnauthorizedHandler = (handler) => {
+  unauthorizedHandler = handler;
+};
+
+/**
+ * 把 FastAPI 的 detail 字段归一化为可直接展示的文案。
+ * 422 校验错误时 detail 是对象数组（如 [{loc, msg, type}]），
+ * 直接拼接会显示成 [object Object]，需要取出其中的 msg。
+ * @param {*} detail 后端返回的 detail 字段
+ * @returns {string} 可直接展示的错误文案，无法识别时返回空字符串
+ */
+const normalizeDetail = (detail) => {
+  if (typeof detail === "string" && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => (typeof item === "string" ? item : item?.msg))
+      .filter(Boolean);
+    if (messages.length) {
+      return messages.join("；");
+    }
+  }
+  if (detail && typeof detail === "object" && typeof detail.msg === "string") {
+    return detail.msg;
+  }
+  return "";
+};
+
 request.interceptors.response.use(
   (response) => response.data,
   (error) => {
+    // 会话过期时先触发全局处理（退回登录页），再抛出带后端 detail 的错误。
+    if (error?.response?.status === 401) {
+      unauthorizedHandler?.();
+    }
     // FastAPI 的错误通常会放在 detail 字段里，这里统一提取出来。
-    const detail = error?.response?.data?.detail;
+    const detail = normalizeDetail(error?.response?.data?.detail);
     throw new Error(detail || error.message || "请求失败，请稍后重试。");
   },
 );
@@ -96,8 +137,12 @@ export async function apiStreamPost(path, body, signal) {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      unauthorizedHandler?.();
+    }
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.detail || "流式请求失败，请稍后重试。");
+    const detail = normalizeDetail(data?.detail);
+    throw new Error(detail || "流式请求失败，请稍后重试。");
   }
 
   return response;

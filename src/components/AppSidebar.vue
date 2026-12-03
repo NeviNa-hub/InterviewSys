@@ -126,7 +126,7 @@
               <span>项目空间</span>
               <ArrowRight class="section-chevron" aria-hidden="true" />
             </button>
-            <div class="sidebar-create-menu">
+            <div ref="createMenuRef" class="sidebar-create-menu">
               <button
                 class="sidebar-icon-button workspace-create-trigger"
                 type="button"
@@ -220,13 +220,8 @@
             class="text-input"
             type="password"
             placeholder="LangSmith API Key"
-            :value="langsmith.api_key"
-            @input="
-              emit('update:langsmith', {
-                ...langsmith,
-                api_key: $event.target.value,
-              })
-            "
+            :value="langsmithKeyDraft"
+            @input="handleLangsmithKeyInput"
           />
           <input
             class="text-input"
@@ -293,7 +288,7 @@
 
 <script setup>
 import KnowledgeLibrary from "./KnowledgeLibrary.vue";
-import { reactive, ref } from "vue";
+import { onBeforeUnmount, reactive, ref, watch } from "vue";
 import {
   ArrowRight,
   Expand,
@@ -308,7 +303,7 @@ import {
 import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "../constants.js";
 import WorkspaceExplorer from "./WorkspaceExplorer.vue";
 
-defineProps({
+const props = defineProps({
   collapsed: { type: Boolean, default: false },
   auth: { type: Object, required: true },
   workspace: { type: Object, required: true },
@@ -358,6 +353,47 @@ const expandedSections = reactive({
 const workspaceCreateKey = ref(0);
 const workspaceConversationCreateKey = ref(0);
 const showCreateMenu = ref(false);
+const createMenuRef = ref(null);
+// LangSmith Key 输入框只保存用户的新输入，不回显后端下发的已有密钥。
+const langsmithKeyDraft = ref("");
+
+/**
+ * 处理 LangSmith Key 输入并同步给父组件。
+ * @param {Event} event 输入框 input 事件
+ * @returns {void}
+ */
+const handleLangsmithKeyInput = (event) => {
+  langsmithKeyDraft.value = event.target.value;
+  emit("update:langsmith", { ...props.langsmith, api_key: event.target.value });
+};
+
+// 点击“新建”浮层以外的区域时自动收起，避免浮层常驻遮挡侧栏。
+const handleCreateMenuOutside = (event) => {
+  if (createMenuRef.value?.contains(event.target)) {
+    return;
+  }
+  showCreateMenu.value = false;
+};
+
+watch(showCreateMenu, (open) => {
+  if (open) {
+    document.addEventListener("pointerdown", handleCreateMenuOutside, true);
+    return;
+  }
+  document.removeEventListener("pointerdown", handleCreateMenuOutside, true);
+});
+
+// 侧栏收起或进入加载/生成状态时，浮层没有可用展示位置，直接关闭。
+watch(
+  () => [props.collapsed, props.isTyping, props.loadingAction],
+  () => {
+    showCreateMenu.value = false;
+  },
+);
+
+onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", handleCreateMenuOutside, true);
+});
 
 function toggleSection(key) {
   expandedSections[key] = !expandedSections[key];

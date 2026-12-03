@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { useAppStore } from "../stores/appStore.js";
 
 // 当前项目的路由比较轻。
 // URL 主要承担“页面入口”和“当前模式”这两个职责，
@@ -34,8 +35,16 @@ const routes = [
   },
   {
     // 兼容旧路径，避免用户访问 /platform/overview 时白屏。
+    // 旧路径没有 console 概念，按当前登录角色跳到对应后台入口；
+    // 未登录或候选人访问时会由 App.vue 的路由校验再退回首页。
     path: "/platform/:section(overview|runs|users|organizations|interviews|configuration)?",
-    redirect: "/platform/interviewer/workspace",
+    redirect: () => {
+      const role = useAppStore().auth?.user?.role;
+      if (role === "admin") {
+        return "/platform/admin/overview";
+      }
+      return "/platform/interviewer/workspace";
+    },
   },
   {
     // 兜底路由：任何不存在的地址都回首页。

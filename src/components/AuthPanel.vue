@@ -70,6 +70,7 @@
             </svg>
             <input
               :value="registerForm.display_name"
+              maxlength="60"
               placeholder="请输入用户名"
               @input="
                 emit('update:registerForm', {
@@ -102,6 +103,7 @@
               :value="
                 authMode === 'login' ? loginForm.email : registerForm.email
               "
+              maxlength="254"
               placeholder="请输入邮箱"
               @input="handleEmailInput"
             />
@@ -131,11 +133,10 @@
                   : registerForm.password
               "
               type="password"
+              maxlength="120"
               placeholder="请输入密码"
               @input="handlePasswordInput"
-              @keyup.enter="
-                authMode === 'login' ? emit('login') : emit('register')
-              "
+              @keyup.enter="handleSubmit"
             />
           </span>
         </label>
@@ -152,7 +153,7 @@
         <button
           class="auth-submit"
           :disabled="loadingAction === 'login' || loadingAction === 'register'"
-          @click="authMode === 'login' ? emit('login') : emit('register')"
+          @click="handleSubmit"
         >
           {{
             authMode === "login"
@@ -165,7 +166,7 @@
           }}
         </button>
 
-        <div v-if="errorMessage" class="auth-error">
+        <div v-if="validationMessage || errorMessage" class="auth-error">
           <svg
             viewBox="0 0 24 24"
             width="15"
@@ -179,7 +180,7 @@
             <path d="M12 8v5" />
             <circle cx="12" cy="16.2" r="0.4" fill="currentColor" />
           </svg>
-          <span>{{ errorMessage }}</span>
+          <span>{{ validationMessage || errorMessage }}</span>
         </div>
 
         <div class="auth-alt">
@@ -209,7 +210,7 @@
 // <script setup> 是 Vue 3 里更现代的写法。
 // 相比 export default，它更适合把模板直接用到的变量和函数平铺暴露出来，
 // 写起来更简洁，也更符合现在多数 Vue 3 工程的风格。
-import { ref } from "vue";
+import { ref, watch } from "vue";
 
 const props = defineProps({
   // 这是一个“受控表单组件”：
@@ -249,6 +250,54 @@ const emit = defineEmits([
 
 // “记住我”仅作界面展示，不改变原有登录逻辑
 const rememberMe = ref(false);
+
+// 客户端校验错误：只保存在本组件内，避免把空表单直接提交到后端触发 422。
+const validationMessage = ref("");
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// 切换登录/注册页签或修改表单内容后，清掉上一次的校验提示。
+watch(
+  () => [props.authMode, props.loginForm, props.registerForm],
+  () => {
+    validationMessage.value = "";
+  },
+);
+
+/**
+ * 校验表单并触发登录/注册事件。
+ * 校验不通过时只展示本地提示，不产生任何网络请求。
+ * @returns {void}
+ */
+const handleSubmit = () => {
+  const form =
+    props.authMode === "login" ? props.loginForm : props.registerForm;
+  const email = String(form.email || "").trim();
+  if (
+    props.authMode === "register" &&
+    !String(form.display_name || "").trim()
+  ) {
+    validationMessage.value = "请输入用户名。";
+    return;
+  }
+  if (!email) {
+    validationMessage.value = "请输入邮箱。";
+    return;
+  }
+  if (!EMAIL_PATTERN.test(email)) {
+    validationMessage.value = "邮箱格式不正确，请检查后重试。";
+    return;
+  }
+  if (!form.password) {
+    validationMessage.value = "请输入密码。";
+    return;
+  }
+  if (props.authMode === "register" && form.password.length < 6) {
+    validationMessage.value = "密码至少需要 6 位字符。";
+    return;
+  }
+  validationMessage.value = "";
+  emit(props.authMode === "login" ? "login" : "register");
+};
 
 function handleEmailInput(event) {
   const value = event.target.value;

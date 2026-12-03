@@ -8,15 +8,31 @@
         class="qa-project-required"
       >
         <div class="project-required-card">
-          <span class="setup-eyebrow">请先新建项目</span>
-          <h2>选择一个项目开始问答</h2>
-          <p>
+          <span class="setup-eyebrow">{{
+            hasProject ? "请先新建会话" : "请先新建项目"
+          }}</span>
+          <h2>
+            {{
+              hasProject ? "在你的项目中新建一个会话" : "选择一个项目开始问答"
+            }}
+          </h2>
+          <p v-if="hasProject">
+            项目已经创建，但还没有会话。问答记录保存在会话中，请到左侧"项目空间"里为项目新建一个会话，然后回到这里提问。
+          </p>
+          <p v-else>
             问答记录会按项目归类保存。请从左侧侧栏先新建一个项目，然后回到这里提问。
           </p>
           <div class="project-required-tip">
-            <div class="tip-step">① 左侧"项目空间" → 点"新建项目"</div>
-            <div class="tip-step">② 填写项目岗位、公司等信息</div>
-            <div class="tip-step">③ 回到这里开始提问</div>
+            <template v-if="hasProject">
+              <div class="tip-step">① 左侧"项目空间" → 找到你的项目</div>
+              <div class="tip-step">② 点项目行右侧"+" → 新建会话</div>
+              <div class="tip-step">③ 回到这里开始提问</div>
+            </template>
+            <template v-else>
+              <div class="tip-step">① 左侧"项目空间" → 点"新建项目"</div>
+              <div class="tip-step">② 填写项目岗位、公司等信息</div>
+              <div class="tip-step">③ 回到这里开始提问</div>
+            </template>
           </div>
         </div>
       </div>
@@ -66,7 +82,9 @@
           :placeholder="
             candidate?.project_id
               ? '请输入你想咨询的问题'
-              : '请先在侧栏新建一个项目后再提问'
+              : hasProject
+                ? '请先在侧栏新建会话后再提问'
+                : '请先在侧栏新建一个项目后再提问'
           "
           @input="emit('update:inputValue', $event.target.value)"
         />
@@ -131,6 +149,8 @@ defineProps({
   // Agent 执行事件和引用证据目前主要用于面试模式，保留在问答组件中是为了后续扩展。
   agentEvents: { type: Array, default: () => [] },
   currentCitations: { type: Array, default: () => [] },
+  // 是否已有项目空间：用于区分“先建项目”和“先建会话”两种空状态提示。
+  hasProject: { type: Boolean, default: false },
 });
 
 // 这个组件本身不直接请求后端。
