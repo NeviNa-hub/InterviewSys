@@ -10,9 +10,10 @@
         <span>{{ statusText }}</span>
       </div>
       <button
-        class="sidebar-icon-button"
+        class="close-button"
         type="button"
         title="关闭数字人"
+        aria-label="关闭数字人"
         @click="emit('update:enabled', false)"
       >
         ×

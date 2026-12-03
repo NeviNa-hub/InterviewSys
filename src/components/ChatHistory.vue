@@ -1,65 +1,72 @@
 <template>
-  <div ref="historyShellRef" class="chat-history-shell" @scroll="handleScroll">
-    <div class="chat-history">
-      <button
-        v-if="hasMoreMessages"
-        class="text-button load-more-button"
-        @click="showMoreMessages"
-      >
-        加载更早消息
-      </button>
+  <!-- 外层保留固定顶部留白，内层独立滚动，消息不会滚进这段空隙。 -->
+  <div class="chat-history-frame">
+    <div
+      ref="historyShellRef"
+      class="chat-history-shell"
+      @scroll="handleScroll"
+    >
+      <div class="chat-history">
+        <button
+          v-if="hasMoreMessages"
+          class="text-button load-more-button"
+          @click="showMoreMessages"
+        >
+          加载更早消息
+        </button>
 
-      <div
-        v-for="(message, index) in visibleMessages"
-        :key="`${startIndex + index}-${message.role}`"
-        :class="['chat-row', message.role === 'user' ? 'user' : 'assistant']"
-      >
-        <div class="avatar">{{ message.role === "user" ? "🧑" : "🤖" }}</div>
-        <div class="bubble">
-          <div class="bubble-content">{{ message.content }}</div>
-          <div
-            v-if="message.status === 'interrupted'"
-            class="bubble-status interrupted"
-          >
-            已中断，可继续生成或重试
-          </div>
-          <div
-            v-else-if="message.status === 'generating'"
-            class="bubble-status"
-          >
-            生成中...
-          </div>
-          <div
-            v-if="
-              message.role === 'assistant' &&
-              startIndex + index === messages.length - 1 &&
-              (canResume || canRetry)
-            "
-            class="bubble-action-row"
-          >
-            <button
-              v-if="canResume"
-              class="bubble-action-icon"
-              title="继续生成"
-              aria-label="继续生成"
-              @click="emit('resume-last')"
+        <div
+          v-for="(message, index) in visibleMessages"
+          :key="`${startIndex + index}-${message.role}`"
+          :class="['chat-row', message.role === 'user' ? 'user' : 'assistant']"
+        >
+          <div class="avatar">{{ message.role === "user" ? "🧑" : "🤖" }}</div>
+          <div class="bubble">
+            <div class="bubble-content">{{ message.content }}</div>
+            <div
+              v-if="message.status === 'interrupted'"
+              class="bubble-status interrupted"
             >
-              <VideoPlay />
-            </button>
-            <button
-              v-if="canRetry"
-              class="bubble-action-icon"
-              title="重试本轮回答"
-              aria-label="重试本轮回答"
-              @click="emit('retry-last')"
+              已中断，可继续生成或重试
+            </div>
+            <div
+              v-else-if="message.status === 'generating'"
+              class="bubble-status"
             >
-              <RefreshRight />
-            </button>
+              生成中...
+            </div>
+            <div
+              v-if="
+                message.role === 'assistant' &&
+                startIndex + index === messages.length - 1 &&
+                (canResume || canRetry)
+              "
+              class="bubble-action-row"
+            >
+              <button
+                v-if="canResume"
+                class="bubble-action-icon"
+                title="继续生成"
+                aria-label="继续生成"
+                @click="emit('resume-last')"
+              >
+                <VideoPlay />
+              </button>
+              <button
+                v-if="canRetry"
+                class="bubble-action-icon"
+                title="重试本轮回答"
+                aria-label="重试本轮回答"
+                @click="emit('retry-last')"
+              >
+                <RefreshRight />
+              </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="history-bottom-anchor"></div>
+        <div class="history-bottom-anchor"></div>
+      </div>
     </div>
   </div>
 </template>

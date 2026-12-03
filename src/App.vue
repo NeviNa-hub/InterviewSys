@@ -113,7 +113,7 @@
           <div v-if="errorMessage" class="error-banner" role="alert">
             <span>{{ errorMessage }}</span>
             <button
-              class="error-banner-close"
+              class="close-button"
               type="button"
               title="关闭提示"
               aria-label="关闭错误提示"

@@ -394,10 +394,23 @@
 
     <el-dialog
       v-model="showReportDialog"
-      title="面试报告"
       width="min(760px, 92vw)"
-      class="report-dialog-shell"
+      class="report-dialog-shell app-dialog"
+      :show-close="false"
     >
+      <template #header>
+        <div class="dialog-header-row">
+          <span class="el-dialog__title">面试报告</span>
+          <button
+            class="close-button"
+            type="button"
+            aria-label="关闭面试报告"
+            @click="showReportDialog = false"
+          >
+            <Close />
+          </button>
+        </div>
+      </template>
       <div class="report-dialog-toolbar">
         <a
           class="primary-button report-download-dialog-button"
@@ -413,11 +426,26 @@
 
     <el-dialog
       v-model="showPlanDialog"
-      :title="`本轮面试计划（${interviewPlan.length} 个维度）`"
       width="min(720px, 92vw)"
-      class="plan-dialog-shell"
+      class="plan-dialog-shell app-dialog"
       align-center
+      :show-close="false"
     >
+      <template #header>
+        <div class="dialog-header-row">
+          <span class="el-dialog__title">
+            本轮面试计划（{{ interviewPlan.length }} 个维度）
+          </span>
+          <button
+            class="close-button"
+            type="button"
+            aria-label="关闭本轮面试计划"
+            @click="showPlanDialog = false"
+          >
+            <Close />
+          </button>
+        </div>
+      </template>
       <ul class="plan-dialog-list">
         <li
           v-for="(item, index) in interviewPlan"
@@ -433,7 +461,7 @@
 
 <script setup>
 import { ElMessageBox } from "element-plus";
-import { View } from "@element-plus/icons-vue";
+import { Close, View } from "@element-plus/icons-vue";
 import { apiUrl } from "../api/client.js";
 import { computed, ref, watch } from "vue";
 import { THEME_LABELS, THEME_MODES } from "../constants/app.js";
@@ -871,12 +899,12 @@ function handleVoiceInput(transcript) {
 .interview-setup-card.interview-settings {
   width: 100%;
   max-width: 1400px;
-  padding: 0 clamp(0px, 3vw, 72px) 24px;
+  padding: 16px;
   margin-inline: auto;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
+  /* background: transparent; */
+  border: 1px solid #e6e6e4;
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(17, 17, 17, 0.03);
 }
 .interview-settings .config-grid {
   display: block;

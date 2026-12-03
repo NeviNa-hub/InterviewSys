@@ -456,15 +456,99 @@ button:disabled {
   gap: 0.75rem;
 }
 
-.error-banner-close {
-  flex: 0 0 auto;
-  padding: 0 0.15rem;
-  border: 0;
+/* 全局统一关闭按钮：自定义弹层统一使用该类，尺寸和交互保持一致。 */
+.close-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
   background: transparent;
-  color: inherit;
+  color: #6b7280;
   font-size: 1.1rem;
+  font-weight: 500;
   line-height: 1;
   cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.close-button:hover {
+  color: #111;
+  background: #f3f3f1;
+}
+
+.close-button:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
+}
+
+.close-button svg {
+  width: 1em;
+  height: 1em;
+}
+
+/* 全站公共弹窗外壳：知识库、面试报告、本轮面试计划共用同一套外观。 */
+.app-dialog {
+  border: 1px solid #e6e6e4;
+  border-radius: 16px;
+  padding: 1.1rem 1.25rem 1.25rem;
+  background: #fff;
+  box-shadow: 0 24px 56px rgba(20, 43, 68, 0.16);
+  color: #111;
+}
+
+.app-dialog .el-dialog__header {
+  margin-right: 0;
+  padding: 0 0 0.85rem;
+  border-bottom: 1px solid #eee;
+}
+
+.app-dialog .el-dialog__body {
+  padding: 1rem 0 0;
+}
+
+/* Element 弹窗统一使用自定义关闭按钮时，标题与按钮左右排布。 */
+.dialog-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+/* Element 弹窗与确认框的默认关闭按钮沿用同一尺寸与样式。 */
+.el-dialog__headerbtn,
+.el-message-box__headerbtn {
+  top: 0.75rem;
+  right: 0.75rem;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.el-dialog__headerbtn:hover,
+.el-message-box__headerbtn:hover {
+  background: #f3f3f1;
+}
+
+.el-dialog__headerbtn .el-dialog__close,
+.el-message-box__headerbtn .el-message-box__close {
+  color: #6b7280;
+  font-size: 1.1rem;
+}
+
+.el-dialog__headerbtn:hover .el-dialog__close,
+.el-message-box__headerbtn:hover .el-message-box__close {
+  color: #111;
+}
+
+.el-dialog__headerbtn:focus-visible,
+.el-message-box__headerbtn:focus-visible {
+  outline: 2px solid #111;
+  outline-offset: 2px;
 }
 
 .conversation-shell {
@@ -495,6 +579,17 @@ button:disabled {
   color: #21496f;
 }
 
+/* 顶部留白放在滚动容器外层，滚动时保持固定，消息不会进入这段空隙。 */
+.chat-history-frame {
+  height: 100%;
+  min-height: 0;
+  padding-top: clamp(1rem, 2vw, 2rem);
+}
+
+.chat-history-frame .chat-history-shell {
+  padding-top: 0;
+}
+
 .chat-history-shell {
   height: 100%;
   overflow: auto;
@@ -506,7 +601,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1rem 0 1.2rem;
+  padding: 0 0 1.2rem;
 }
 
 .load-more-button {

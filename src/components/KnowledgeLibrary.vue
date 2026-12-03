@@ -2,91 +2,96 @@
   <button class="sidebar-action-button full" @click="openLibrary">
     管理知识库
   </button>
-  <Teleport to="body">
-    <dialog
-      ref="dialog"
-      class="library-dialog"
-      aria-label="知识库管理"
-      v-loading="!!busy"
-      :element-loading-text="busy"
-      element-loading-background="rgba(255, 255, 255, 0.75)"
-    >
-      <header>
-        <h2>知识库</h2>
+  <el-dialog
+    v-model="libraryVisible"
+    class="app-dialog library-dialog"
+    width="min(650px, 94vw)"
+    :show-close="false"
+    append-to-body
+    align-center
+    aria-label="知识库管理"
+    v-loading="!!busy"
+    :element-loading-text="busy"
+    element-loading-background="rgba(255, 255, 255, 0.75)"
+  >
+    <template #header>
+      <div class="dialog-header-row">
+        <span class="el-dialog__title">知识库</span>
         <button
-          class="library-close-btn"
-          aria-label="关闭"
-          @click="dialog.close()"
+          class="close-button"
+          type="button"
+          aria-label="关闭知识库"
+          @click="libraryVisible = false"
         >
           <Close />
         </button>
-      </header>
-      <form @submit.prevent="createFolder">
-        <input
-          v-model.trim="folderName"
-          maxlength="120"
-          placeholder="新文件夹名称"
-          aria-label="新文件夹名称"
-        />
-        <button :disabled="busy || !folderName">新建文件夹</button>
-      </form>
-      <label
-        >文件夹
-        <select
-          v-model="folder"
-          :disabled="!!busy"
-          @change="
-            preview = null;
-            search = '';
-          "
-        >
-          <option v-for="item in folders" :key="item.id" :value="item.id">
-            {{ item.name }}
-          </option>
-        </select>
-      </label>
-      <button v-if="folder" :disabled="!!busy" @click="removeFolder">
-        删除空文件夹
-      </button>
-      <label>
-        添加文件
-        <input
-          type="file"
-          multiple
-          accept=".pdf,.docx,.md,.txt"
-          :disabled="busy"
-          @change="upload"
-        />
-      </label>
+      </div>
+    </template>
+    <form @submit.prevent="createFolder">
       <input
-        type="search"
-        v-model.trim="search"
-        placeholder="搜索当前文件夹中的文件"
-        aria-label="搜索文件"
+        v-model.trim="folderName"
+        maxlength="120"
+        placeholder="新文件夹名称"
+        aria-label="新文件夹名称"
       />
-      <p v-if="notice" role="status" class="library-notice">{{ notice }}</p>
-      <ul>
-        <li v-for="item in visible" :key="item.id">
-          <span>{{ item.name }}</span>
-          <button :disabled="!!busy" @click="view(item)">查看</button>
-          <button :disabled="!!busy" @click="remove(item)">删除</button>
-        </li>
-      </ul>
-      <p v-if="!visible.length">
-        {{ search ? "没有匹配的文件" : "当前文件夹暂无文件" }}
-      </p>
-      <section v-if="preview">
-        <h3>{{ preview.name }}</h3>
-        <pre>{{ preview.text }}</pre>
-        <a
-          :href="apiUrl('/api/knowledge/files/' + preview.id + '/download')"
-          download
-        >
-          下载原文件
-        </a>
-      </section>
-    </dialog>
-  </Teleport>
+      <button :disabled="busy || !folderName">新建文件夹</button>
+    </form>
+    <label
+      >文件夹
+      <select
+        v-model="folder"
+        :disabled="!!busy"
+        @change="
+          preview = null;
+          search = '';
+        "
+      >
+        <option v-for="item in folders" :key="item.id" :value="item.id">
+          {{ item.name }}
+        </option>
+      </select>
+    </label>
+    <button v-if="folder" :disabled="!!busy" @click="removeFolder">
+      删除空文件夹
+    </button>
+    <label>
+      添加文件
+      <input
+        type="file"
+        multiple
+        accept=".pdf,.docx,.md,.txt"
+        :disabled="busy"
+        @change="upload"
+      />
+    </label>
+    <input
+      type="search"
+      v-model.trim="search"
+      placeholder="搜索当前文件夹中的文件"
+      aria-label="搜索文件"
+    />
+    <p v-if="notice" role="status" class="library-notice">{{ notice }}</p>
+    <ul>
+      <li v-for="item in visible" :key="item.id">
+        <span>{{ item.name }}</span>
+        <button :disabled="!!busy" @click="view(item)">查看</button>
+        <button :disabled="!!busy" @click="remove(item)">删除</button>
+      </li>
+    </ul>
+    <p v-if="!visible.length">
+      {{ search ? "没有匹配的文件" : "当前文件夹暂无文件" }}
+    </p>
+    <section v-if="preview">
+      <h3>{{ preview.name }}</h3>
+      <pre>{{ preview.text }}</pre>
+      <a
+        :href="apiUrl('/api/knowledge/files/' + preview.id + '/download')"
+        download
+      >
+        下载原文件
+      </a>
+    </section>
+  </el-dialog>
 </template>
 
 <script setup>
@@ -95,7 +100,7 @@ import { computed, ref } from "vue";
 import { ElMessageBox } from "element-plus";
 import { apiDelete, apiGet, apiPost, apiUrl } from "../api/client.js";
 
-const dialog = ref(null),
+const libraryVisible = ref(false),
   folders = ref([]),
   files = ref([]),
   folder = ref(0);
@@ -130,7 +135,7 @@ async function perform(label, action) {
   }
 }
 function openLibrary() {
-  dialog.value.showModal();
+  libraryVisible.value = true;
   perform("正在读取知识库…", reload);
 }
 function createFolder() {
@@ -217,20 +222,10 @@ async function remove(item) {
 </script>
 
 <style scoped>
-.library-dialog {
-  box-sizing: border-box;
-  width: min(650px, 94vw);
-  max-height: 85dvh;
+.library-dialog :deep(.el-dialog__body) {
+  max-height: 70dvh;
   overflow: auto;
-  border: 1px solid #ddd;
-  border-radius: 16px;
-  padding: 24px;
-  color: #171717;
 }
-.library-dialog::backdrop {
-  background: rgb(0 0 0 / 35%);
-}
-header,
 form,
 li,
 label {
@@ -239,36 +234,9 @@ label {
   gap: 10px;
   margin-bottom: 12px;
 }
-header,
 li {
   justify-content: space-between;
 }
-.library-close-btn {
-  width: 32px;
-  height: 32px;
-  border: 1px solid #e2e8ef;
-  border-radius: 8px;
-  background: #fff;
-  color: #5a6e85;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  transition:
-    color 0.14s ease,
-    border-color 0.14s ease,
-    background 0.14s ease;
-}
-.library-close-btn svg {
-  width: 16px;
-  height: 16px;
-}
-.library-close-btn:hover {
-  color: #c0392b;
-  border-color: #f3b7b0;
-  background: #fff5f4;
-}
-h2,
 h3,
 p {
   margin: 0 0 12px;
@@ -281,8 +249,8 @@ p {
   background: #eef5fc;
 }
 input,
-button,
-select {
+select,
+button:not(.close-button) {
   min-width: 0;
   font: inherit;
   border: 1px solid #ccc;
