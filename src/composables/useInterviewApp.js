@@ -1,6 +1,7 @@
 ﻿import { ref, onBeforeUnmount } from "vue";
 import { storeToRefs } from "pinia";
-import { apiDelete, apiGet, apiPut, apiPost, apiStreamPost, setUnauthorizedHandler } from "../api/client.js";
+import * as api from "../apis/index.js";
+import { setUnauthorizedHandler } from "../utils/request.js";
 import {
   ERROR_MESSAGES,
   LOADING_ACTIONS,
@@ -13,8 +14,6 @@ import { useAppStore } from "../stores/appStore.js";
 import { cloneValue } from "../utils/clone.js";
 import { debounce } from "../utils/timing.js";
 
-// 模型生成、简历解析、面试启停属于长耗时请求，不能沿用全局 20 秒超时。
-const LONG_REQUEST_TIMEOUT_MS = 300000;
 // 面试启动已改为后台任务，轮询最多等待 10 分钟（实测首问约 3 分钟）。
 const INTERVIEW_START_TIMEOUT_MS = 600000;
 // 面试报告需要汇总整场对话，后端实测可达十分钟级，轮询上限放宽到 20 分钟。
@@ -50,16 +49,16 @@ const readStreamChunkWithTimeout = (reader, controller) =>
 
 /**
  * 轮询面试后台任务（启动/报告），直到完成、失败或超时。
- * @param {string} statusPath 状态接口路径，例如 /api/interview/start/status
+ * @param {(runId: string) => Promise<Object>} fetchStatus 状态查询方法
  * @param {string} runId 后台任务 ID
  * @param {number} timeoutMs 最长等待毫秒数
  * @param {(elapsedSeconds: number) => void} [onTick] 每次轮询时的进度回调
  * @returns {Promise<Object>} 任务完成时的状态响应
  */
-const pollInterviewJob = async (statusPath, runId, timeoutMs, onTick) => {
+const pollInterviewJob = async (fetchStatus, runId, timeoutMs, onTick) => {
   const startedAt = Date.now();
   while (true) {
-    const result = await apiGet(`${statusPath}?run_id=${encodeURIComponent(runId)}`);
+    const result = await fetchStatus(runId);
     if (result.status === "completed") {
       return result;
     }
@@ -89,7 +88,7 @@ export function useInterviewApp() {
   //
   // 你可以把它理解成：
   // - store 负责“存状态”
-  // - api/client 负责“发请求”
+  // - utils/request 负责“发请求”
   // - 当前这个 composable 负责“把页面动作串成完整业务流程”
   //
   // 例如“发送一条问答消息”，不是简单调一个接口，而是：
@@ -104,7 +103,6 @@ export function useInterviewApp() {
     auth,
     candidate,
     weather,
-    meta,
     langsmith,
     langsmithStatus,
     historyRecords,
@@ -190,7 +188,7 @@ export function useInterviewApp() {
       let lastError = null;
       for (let attempt = 0; attempt < 15; attempt += 1) {
         try {
-          data = await apiGet("/api/bootstrap");
+          data = await api.fetchBootstrap();
           break;
         } catch (error) {
           lastError = error;
@@ -222,7 +220,7 @@ export function useInterviewApp() {
 
   async function refreshBootstrapData() {
     try {
-      const data = await apiGet("/api/bootstrap");
+      const data = await api.fetchBootstrap();
       appStore.applyBootstrapPayload(data);
       return data;
     } catch (error) {
@@ -232,16 +230,13 @@ export function useInterviewApp() {
   }
 
   async function refreshRoleOptions(options = {}) {
-    const silent = Boolean(options.silent);
     try {
-      const data = await apiGet("/api/roles");
-      appStore.setRoleOptions(data.role_options || []);
-      return data.role_options || [];
+      const data = await api.fetchRoleOptions();
+      appStore.setRoleOptions(data.role_options);
     } catch (error) {
-      if (!silent) {
+      if (!options.silent) {
         appStore.setErrorMessage(normalizeErrorMessage(error, "刷新岗位配置失败。"));
       }
-      return meta.value.role_options || [];
     }
   }
 
@@ -264,7 +259,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.LOGIN);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPost("/api/auth/login", loginForm.value);
+      const data = await api.login(loginForm.value);
       syncAppPayload(data);
       await refreshRoleOptions({ silent: true });
       appStore.resetLoginForm();
@@ -283,7 +278,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.REGISTER);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPost("/api/auth/register", registerForm.value);
+      const data = await api.register(registerForm.value);
       syncAppPayload(data);
       await refreshRoleOptions({ silent: true });
       appStore.resetRegisterForm();
@@ -304,7 +299,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.LOGOUT);
     appStore.setErrorMessage("");
     try {
-      await apiPost("/api/auth/logout", {});
+      await api.logout();
       appStore.resetAfterLogout();
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.LOGOUT));
@@ -317,7 +312,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.LANGSMITH);
     appStore.setErrorMessage("");
     try {
-      const result = await apiPost("/api/langsmith/config", langsmith.value);
+      const result = await api.saveLangsmithConfig(langsmith.value);
       appStore.setLangsmith({
         ...langsmith.value,
         enabled: result.enabled,
@@ -344,12 +339,7 @@ export function useInterviewApp() {
     appStore.setProgressMessage("正在分析简历...");
     appStore.setErrorMessage("");
     try {
-      const formData = new FormData();
-      // 字段名 file 要和 FastAPI 接口参数名保持一致。
-      // 后端通过 UploadFile 接收这个文件，再解析简历文本。
-      formData.append("file", resumeFile.value);
-      formData.append("save_as_default", options.saveAsDefault ? "true" : "false");
-      const result = await apiPost("/api/resume/upload", formData, { timeout: LONG_REQUEST_TIMEOUT_MS });
+      const result = await api.uploadResume(resumeFile.value, options.saveAsDefault);
       candidate.value = result.candidate;
       if (result.workspace) appStore.setWorkspace(result.workspace);
       appStore.setResumeFile(null);
@@ -377,7 +367,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.RESUME_CLEAR);
     appStore.setErrorMessage("");
     try {
-      const result = await apiPost("/api/resume/clear", { scope });
+      const result = await api.clearResume(scope);
       candidate.value = result.candidate;
       if (result.workspace) appStore.setWorkspace(result.workspace);
       appStore.setResumeFile(null);
@@ -395,7 +385,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.QA_CLEAR);
     appStore.setErrorMessage("");
     try {
-      const result = await apiPost("/api/qa/clear", {});
+      const result = await api.clearQaHistory();
       candidate.value = result.candidate;
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.QA_CLEAR));
@@ -410,7 +400,7 @@ export function useInterviewApp() {
       return candidate.value;
     }
     try {
-      const data = await apiPost("/api/candidate/load", {});
+      const data = await api.loadCandidate();
       syncAppPayload(data);
       return candidate.value;
     } catch (error) {
@@ -447,27 +437,22 @@ export function useInterviewApp() {
       // 开始面试不是只生成一句话：
       // 后端会初始化 interview_state、结合后台岗位模板/题库、生成首个问题。
       // 启动已改为后台任务，接口立即返回 run_id，再轮询到首个问题生成完成。
-      const result = await apiPost("/api/interview/start", { role: selectedRole.value }, { timeout: LONG_REQUEST_TIMEOUT_MS });
-      if (result.status === "running" && result.run_id) {
-        appStore.setProgressMessage("正在准备面试，请稍候...");
-        const status = await pollInterviewJob(
-          "/api/interview/start/status",
-          result.run_id,
-          INTERVIEW_START_TIMEOUT_MS,
-          (elapsedSeconds) => {
-            appStore.setProgressMessage(
-              `正在准备面试，已等待 ${elapsedSeconds} 秒（通常需要约 3 分钟）...`,
-            );
-          },
-        );
-        if (!status.candidate) {
-          throw new Error(status.detail || "面试启动完成，但当前会话未找到结果，请刷新页面重试。");
-        }
-        candidate.value = status.candidate;
-      } else {
-        // 兼容旧版后端：同步返回 candidate。
-        candidate.value = result.candidate;
+      const result = await api.startInterview(selectedRole.value, appStore.themeMode);
+      appStore.setProgressMessage("正在准备面试，请稍候...");
+      const status = await pollInterviewJob(
+        api.fetchInterviewStartStatus,
+        result.run_id,
+        INTERVIEW_START_TIMEOUT_MS,
+        (elapsedSeconds) => {
+          appStore.setProgressMessage(
+            `正在准备面试，已等待 ${elapsedSeconds} 秒（通常需要约 3 分钟）...`,
+          );
+        },
+      );
+      if (!status.candidate) {
+        throw new Error(status.detail || "面试启动完成，但当前会话未找到结果，请刷新页面重试。");
       }
+      candidate.value = status.candidate;
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, ERROR_MESSAGES.INTERVIEW_START));
     } finally {
@@ -485,7 +470,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.INTERVIEW_END);
     appStore.setErrorMessage("");
     try {
-      const result = await apiPost("/api/interview/end", {}, { timeout: LONG_REQUEST_TIMEOUT_MS });
+      const result = await api.endInterview();
       candidate.value = result.candidate;
       return true;
     } catch (error) {
@@ -512,21 +497,16 @@ export function useInterviewApp() {
     }, 1000);
     try {
       // 报告生成已改为后台任务，接口立即返回 run_id，再轮询到报告产出完成。
-      const result = await apiPost("/api/interview/report", {}, { timeout: LONG_REQUEST_TIMEOUT_MS });
-      if (result.status === "running" && result.run_id) {
-        const status = await pollInterviewJob(
-          "/api/interview/report/status",
-          result.run_id,
-          REPORT_TIMEOUT_MS,
-        );
-        if (!status.candidate) {
-          throw new Error(status.detail || "报告生成完成，但当前会话未找到结果，请刷新页面重试。");
-        }
-        candidate.value = status.candidate;
-      } else {
-        // 兼容旧版后端：同步返回 candidate。
-        candidate.value = result.candidate;
+      const result = await api.generateInterviewReport();
+      const status = await pollInterviewJob(
+        api.fetchInterviewReportStatus,
+        result.run_id,
+        REPORT_TIMEOUT_MS,
+      );
+      if (!status.candidate) {
+        throw new Error(status.detail || "报告生成完成，但当前会话未找到结果，请刷新页面重试。");
       }
+      candidate.value = status.candidate;
       await loadHistoryRecordsImmediate();
       appStore.setMode(MODES.INTERVIEW);
     } catch (error) {
@@ -539,9 +519,10 @@ export function useInterviewApp() {
   }
 
   /**
-   * 加载历史面试某一页数据，分页信息以接口返回为准。
+   * 加载历史面试某一页数据，关键词过滤和分页都由后端完成。
    * @param {Object} [options={}] 加载选项
    * @param {number} [options.page] 目标页码，默认使用当前页码
+   * @param {string} [options.keyword] 搜索关键词，缺省沿用当前关键词
    * @returns {Promise<void>}
    */
   async function loadHistoryRecordsImmediate(options = {}) {
@@ -550,15 +531,24 @@ export function useInterviewApp() {
     }
     const page = Math.max(1, Number(options.page || appStore.historyPage || 1));
     const pageSize = appStore.historyPageSize || 10;
+    const keyword =
+      options.keyword === undefined
+        ? appStore.historyKeyword
+        : String(options.keyword || "").trim();
+    appStore.setHistoryKeyword(keyword);
     appStore.setLoadingAction(LOADING_ACTIONS.HISTORY);
     appStore.setErrorMessage("");
     try {
-      const result = await apiGet(`/api/history/interviews?page=${page}&page_size=${pageSize}`);
-      historyRecords.value = result.records || [];
+      const result = await api.fetchHistoryRecords({
+        page,
+        page_size: pageSize,
+        keyword: keyword || undefined,
+      });
+      historyRecords.value = result.records;
       appStore.setHistoryPagination({
-        page: Number(result.page) || page,
-        pageSize: Number(result.page_size) || pageSize,
-        total: Number.isFinite(Number(result.total)) ? Number(result.total) : historyRecords.value.length,
+        page: result.page,
+        pageSize: result.page_size,
+        total: result.total,
       });
       if (selectedHistoryRecord.value && !historyRecords.value.some((record) => record.id === selectedHistoryRecord.value.id)) {
         appStore.setSelectedHistoryRecord(null);
@@ -568,6 +558,18 @@ export function useInterviewApp() {
     } finally {
       appStore.setLoadingAction("");
     }
+  }
+
+  /**
+   * 搜索历史面试记录：关键词交给后端查询，并回到第一页。
+   * @param {string} keyword 搜索关键词，空字符串表示清除搜索
+   * @returns {Promise<void>}
+   */
+  async function searchHistoryRecords(keyword) {
+    const normalized = String(keyword || "").trim();
+    appStore.setHistoryKeyword(normalized);
+    appStore.setHistoryPagination({ page: 1 });
+    await loadHistoryRecordsImmediate({ page: 1, keyword: normalized });
   }
 
   /**
@@ -584,7 +586,7 @@ export function useInterviewApp() {
   async function completeOnboarding(completed = true) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiPost("/api/workspace/onboarding", { completed });
+      const data = await api.completeOnboarding(completed);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "更新新手引导状态失败。"));
@@ -602,7 +604,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPost("/api/workspace/projects", payload);
+      const data = await api.createProject(payload);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "新建项目失败。"));
@@ -622,7 +624,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPut(`/api/workspace/projects/${projectId}`, payload);
+      const data = await api.updateProject(projectId, payload);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "重命名项目失败。"));
@@ -639,7 +641,7 @@ export function useInterviewApp() {
     cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiPost(`/api/workspace/projects/${projectId}/activate`, {});
+      const data = await api.activateProject(projectId);
       syncAppPayload(data);
       // 项目切换会激活另一个会话，旧会话的输入、简历和 Agent 事件都不再适用。
       appStore.setProgressMessage("");
@@ -659,7 +661,7 @@ export function useInterviewApp() {
   async function togglePinProject(projectId) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiPost(`/api/workspace/projects/${projectId}/pin`, {});
+      const data = await api.pinProject(projectId);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "更新项目置顶状态失败。"));
@@ -672,7 +674,7 @@ export function useInterviewApp() {
   async function deleteProject(projectId) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiDelete(`/api/workspace/projects/${projectId}`);
+      const data = await api.deleteProject(projectId);
       syncAppPayload(data);
     } finally {
       appStore.setLoadingAction("");
@@ -685,7 +687,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPost(`/api/workspace/projects/${projectId}/conversations`, { name });
+      const data = await api.createConversation(projectId, name);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "创建会话失败。"));
@@ -699,7 +701,7 @@ export function useInterviewApp() {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     appStore.setErrorMessage("");
     try {
-      const data = await apiPut(`/api/workspace/conversations/${conversationId}`, { name });
+      const data = await api.updateConversation(conversationId, name);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "重命名会话失败。"));
@@ -718,7 +720,7 @@ export function useInterviewApp() {
     cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiPost(`/api/workspace/conversations/${conversationId}/activate`, {});
+      const data = await api.activateConversation(conversationId);
       syncAppPayload(data);
       // 切换会话后旧会话的输入、简历选择和 Agent 事件都不再适用。
       appStore.setProgressMessage("");
@@ -738,7 +740,7 @@ export function useInterviewApp() {
   async function togglePinConversation(conversationId) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiPost(`/api/workspace/conversations/${conversationId}/pin`, {});
+      const data = await api.pinConversation(conversationId);
       syncAppPayload(data);
     } catch (error) {
       appStore.setErrorMessage(normalizeErrorMessage(error, "更新会话置顶状态失败。"));
@@ -760,7 +762,7 @@ export function useInterviewApp() {
     cancelSpeech();
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiPost(`/api/workspace/modes/${targetMode}/activate`, {});
+      const data = await api.activateWorkspaceMode(targetMode);
       syncAppPayload(data, { mode: targetMode });
       // 跨模式切换后，上一个模式的输入、简历和 Agent 事件都不再适用。
       appStore.setProgressMessage("");
@@ -780,7 +782,7 @@ export function useInterviewApp() {
   async function deleteConversation(conversationId) {
     appStore.setLoadingAction(LOADING_ACTIONS.WORKSPACE);
     try {
-      const data = await apiDelete(`/api/workspace/conversations/${conversationId}`);
+      const data = await api.deleteConversation(conversationId);
       syncAppPayload(data);
     } finally {
       appStore.setLoadingAction("");
@@ -797,7 +799,7 @@ export function useInterviewApp() {
     appStore.setErrorMessage("");
     appStore.setSelectedHistoryRecord(null);
     try {
-      const result = await apiGet(`/api/history/interviews/${recordId}`);
+      const result = await api.fetchHistoryRecord(recordId);
       if (requestSeq !== historyDetailRequestSeq) {
         return;
       }
@@ -838,7 +840,7 @@ export function useInterviewApp() {
     candidate.value = optimistic;
 
     await streamAssistantReply({
-      path: "/api/qa/chat/stream",
+      stream: api.streamQaChat,
       payload: { message, action: STREAM_ACTIONS.SEND },
       historyKey: "qa_history",
       assistantIndex: optimistic.qa_history.length - 1,
@@ -869,7 +871,7 @@ export function useInterviewApp() {
     candidate.value = optimistic;
 
     await streamAssistantReply({
-      path: "/api/interview/message/stream",
+      stream: api.streamInterviewChat,
       payload: { message, action: STREAM_ACTIONS.SEND },
       historyKey: "interview_history",
       assistantIndex: optimistic.interview_history.length - 1,
@@ -881,7 +883,7 @@ export function useInterviewApp() {
 
   async function resumeQaReply() {
     await retryOrResumeHistory({
-      path: "/api/qa/chat/stream",
+      stream: api.streamQaChat,
       historyKey: "qa_history",
       pendingMessage: UI_TEXT.QA_PENDING_MESSAGE,
       action: STREAM_ACTIONS.RESUME,
@@ -892,7 +894,7 @@ export function useInterviewApp() {
 
   async function retryQaReply() {
     await retryOrResumeHistory({
-      path: "/api/qa/chat/stream",
+      stream: api.streamQaChat,
       historyKey: "qa_history",
       pendingMessage: UI_TEXT.QA_PENDING_MESSAGE,
       action: STREAM_ACTIONS.RETRY,
@@ -903,7 +905,7 @@ export function useInterviewApp() {
 
   async function resumeInterviewReply() {
     await retryOrResumeHistory({
-      path: "/api/interview/message/stream",
+      stream: api.streamInterviewChat,
       historyKey: "interview_history",
       pendingMessage: UI_TEXT.INTERVIEW_PENDING_MESSAGE,
       action: STREAM_ACTIONS.RESUME,
@@ -914,7 +916,7 @@ export function useInterviewApp() {
 
   async function retryInterviewReply() {
     await retryOrResumeHistory({
-      path: "/api/interview/message/stream",
+      stream: api.streamInterviewChat,
       historyKey: "interview_history",
       pendingMessage: UI_TEXT.INTERVIEW_PENDING_MESSAGE,
       action: STREAM_ACTIONS.RETRY,
@@ -923,7 +925,7 @@ export function useInterviewApp() {
     });
   }
 
-  async function retryOrResumeHistory({ path, historyKey, pendingMessage, action, fallbackErrorMessage, abortedMessage }) {
+  async function retryOrResumeHistory({ stream, historyKey, pendingMessage, action, fallbackErrorMessage, abortedMessage }) {
     if (!candidate.value || isTyping.value) {
       return;
     }
@@ -945,7 +947,7 @@ export function useInterviewApp() {
     // retry：后端重新生成上一轮回答。
     // resume：后端基于已生成的 partial reply 继续生成。
     await streamAssistantReply({
-      path,
+      stream,
       payload: { action, ...(action === STREAM_ACTIONS.RESUME ? { partial_reply: previousReply } : {}) },
       historyKey,
       assistantIndex: history.length - 1,
@@ -957,7 +959,7 @@ export function useInterviewApp() {
   }
 
   async function streamAssistantReply({
-    path,
+    stream,
     payload,
     historyKey,
     assistantIndex,
@@ -992,7 +994,7 @@ export function useInterviewApp() {
     appStore.setProgressMessage("");
 
     try {
-      const response = await apiStreamPost(path, payload, controller.signal);
+      const response = await stream(payload, controller.signal);
       const reader = response.body?.getReader();
       if (!reader) {
         throw new Error("当前环境不支持流式读取。");
@@ -1042,9 +1044,10 @@ export function useInterviewApp() {
           appStore.updateHistoryMessage(historyKey, assistantIndex, interruptedText, MESSAGE_STATUS.INTERRUPTED);
         }
       } else {
-        const recovered = path.includes("/api/interview/")
-          ? await recoverCompletedInterviewRun(currentRunId.value)
-          : null;
+        const recovered =
+          historyKey === "interview_history"
+            ? await recoverCompletedInterviewRun(currentRunId.value)
+            : null;
         // 面试模式支持 run_id 恢复：即使前端连接断了，后端 Agent 可能已经跑完。
         // 如果能恢复，就直接同步后端最终 candidate，减少用户丢结果的概率。
         if (recovered?.candidate) {
@@ -1166,7 +1169,7 @@ export function useInterviewApp() {
     const controller = typingState.value?.controller;
     let cancellation = null;
     if (currentRunId.value && typingState.value?.historyKey === "interview_history") {
-      cancellation = apiPost(`/api/platform/agent-runs/${currentRunId.value}/cancel`, {}).catch((error) => {
+      cancellation = api.cancelAgentRun(currentRunId.value).catch((error) => {
         // 停止信号常常和生成完成同时到达，此时后台 run 已经结束，不需要提示错误。
         const message = String(error?.message || "");
         if (!/不存在|已过期|404/.test(message)) {
@@ -1185,7 +1188,7 @@ export function useInterviewApp() {
     // 模型线程可能比网络请求晚几秒结束，因此进行有限次数轮询。
     for (let attempt = 0; attempt < 8; attempt += 1) {
       try {
-        return await apiPost(`/api/interview/runs/${runId}/recover`, {});
+        return await api.recoverInterviewRun(runId);
       } catch (error) {
         if (!String(error.message || "").includes("仍在生成")) {
           return null;
@@ -1207,10 +1210,7 @@ export function useInterviewApp() {
     if (text.includes("timeout")) {
       return "请求超时，请稍后重试。";
     }
-    if (text.includes("简历")) {
-      return text || "简历处理失败，请检查文件格式。";
-    }
-    return text || fallback || "操作失败，请稍后重试。";
+    return text || "操作失败，请稍后重试。";
   }
 
   // 这些包装函数显式把参数转交给 Pinia action。
@@ -1259,13 +1259,14 @@ export function useInterviewApp() {
     appStore.setErrorMessage("");
   }
 
-  function setWorkspace(payload) {
-    appStore.setWorkspace(payload);
-  }
-
-  function setThemeMode(nextMode) {
+  /**
+   * 切换主题模式：仅在页面内即时生效，开始面试时随启动请求提交后端保存。
+   * @param {string} nextMode 目标主题模式
+   * @returns {void}
+   */
+  const setThemeMode = (nextMode) => {
     appStore.setThemeMode(nextMode);
-  }
+  };
 
   return {
     // 页面层最终拿到两类东西：
@@ -1288,6 +1289,7 @@ export function useInterviewApp() {
     endInterview,
     generateReport,
     loadHistoryRecords,
+    searchHistoryRecords,
     selectHistoryPage,
     openHistoryRecord,
     sendQaMessage,
@@ -1318,7 +1320,6 @@ export function useInterviewApp() {
     setInterviewInput,
     setLangsmith,
     setMode,
-    setWorkspace,
     setThemeMode,
     dismissError,
   };

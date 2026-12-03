@@ -49,6 +49,8 @@ export const useAppStore = defineStore("app", {
     historyTotal: 0,
     historyPage: 1,
     historyPageSize: 10,
+    // 历史搜索关键词由后端过滤，翻页时沿用同一关键词。
+    historyKeyword: "",
     selectedHistoryRecord: DEFAULT_HISTORY_DETAIL,
     workspace: { ...DEFAULT_WORKSPACE },
 
@@ -82,9 +84,8 @@ export const useAppStore = defineStore("app", {
     agentEvents: [],
     currentCitations: [],
 
-    // 主题模式保存到 localStorage，页面刷新后还能记住。
-    themeMode:
-      (typeof window !== "undefined" && window.localStorage.getItem("interview-theme-mode")) || THEME_MODES.SERIOUS,
+    // 主题模式是用户级偏好，保存在后端工作区快照里，bootstrap 时恢复。
+    themeMode: THEME_MODES.SERIOUS,
   }),
   getters: {
     // getters 可以理解成基于 state 推导出来的“好用结果”。
@@ -128,10 +129,8 @@ export const useAppStore = defineStore("app", {
     },
 
     modeProjects(state) {
-      // 兼容旧后端：未携带 mode 的项目同时展示在两种模式下。
-      return (state.workspace.projects || []).filter(
-        (project) => !project.mode || project.mode === state.mode,
-      );
+      // 后端归一化保证每个项目都带 mode。
+      return (state.workspace.projects || []).filter((project) => project.mode === state.mode);
     },
 
     activeConversation() {
@@ -225,6 +224,14 @@ export const useAppStore = defineStore("app", {
       if (Number.isFinite(Number(pageSize))) this.historyPageSize = Math.max(1, Number(pageSize));
       if (Number.isFinite(Number(total))) this.historyTotal = Math.max(0, Number(total));
     },
+    /**
+     * 记录当前历史搜索关键词，翻页时继续沿用。
+     * @param {string} keyword 搜索关键词
+     * @returns {void}
+     */
+    setHistoryKeyword(keyword) {
+      this.historyKeyword = String(keyword || "").trim();
+    },
     setTypingState(payload) {
       this.typingState = payload;
     },
@@ -251,12 +258,8 @@ export const useAppStore = defineStore("app", {
       this.currentCitations = Array.isArray(citations) ? citations : [];
     },
     setThemeMode(mode) {
+      // 选择后仅在本地生效，开始面试时随启动请求提交后端保存。
       this.themeMode = mode;
-      if (typeof window !== "undefined") {
-        // 主题模式属于纯前端偏好，适合存在 localStorage。
-        // 注意：这和登录 token 不一样，token 不应该放 localStorage。
-        window.localStorage.setItem("interview-theme-mode", mode);
-      }
     },
 
     /**
@@ -285,11 +288,15 @@ export const useAppStore = defineStore("app", {
         ? `LangSmith 调试已开启，当前项目：${data.langsmith.project || "interview-coach-debug"}`
         : "LangSmith 调试当前未开启。";
       // 首屏后端仍返回完整历史列表，这里按分页大小截取第一页，总数用于分页组件。
+      // 整包同步总是回到未过滤的第一页，搜索关键词一并清空，避免列表与输入不一致。
       const initialHistory = data.history_records || [];
       this.historyTotal = initialHistory.length;
       this.historyPage = 1;
+      this.historyKeyword = "";
       this.historyRecords = initialHistory.slice(0, this.historyPageSize);
       this.workspace = data.workspace || { ...DEFAULT_WORKSPACE };
+      // 主题偏好由后端持久化，登录/刷新后按服务端值恢复。
+      this.themeMode = data.preferences.theme_mode;
       const activeProject = (this.workspace.projects || []).find(
         (project) => project.id === this.workspace.active_project_id,
       );
@@ -303,9 +310,8 @@ export const useAppStore = defineStore("app", {
         if (!this.auth.authenticated) {
           this.mode = MODES.QA;
         } else {
-          // 模式归属由后端候选状态决定：优先 project_mode，兼容旧版会话偏好字段。
-          const preferredMode =
-            data.candidate?.project_mode || activeProject?.mode || data.candidate?.conversation_preferred_mode;
+          // 模式归属由后端候选状态决定，后端总会返回 project_mode。
+          const preferredMode = data.candidate?.project_mode;
           if (preferredMode === MODES.QA || preferredMode === MODES.INTERVIEW) {
             this.mode = preferredMode;
           }
@@ -320,9 +326,11 @@ export const useAppStore = defineStore("app", {
       this.historyRecords = [];
       this.historyTotal = 0;
       this.historyPage = 1;
+      this.historyKeyword = "";
       this.selectedHistoryRecord = DEFAULT_HISTORY_DETAIL;
       this.workspace = { ...DEFAULT_WORKSPACE };
       this.mode = MODES.QA;
+      this.themeMode = THEME_MODES.SERIOUS;
       this.loginForm = { ...DEFAULT_LOGIN_FORM };
       this.registerForm = { ...DEFAULT_REGISTER_FORM };
       this.selectedRole = "通用技术岗位";

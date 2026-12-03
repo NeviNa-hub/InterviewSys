@@ -65,34 +65,22 @@
         </div>
       </section>
 
-      <!-- 只有面试官和管理员能看到后台入口，普通候选人不会展示。 -->
       <section
         v-if="['interviewer', 'admin'].includes(auth.user?.role)"
         class="sidebar-section"
       >
         <button
           class="sidebar-section-toggle"
-          :aria-expanded="expandedSections.platform"
-          @click="toggleSection('platform')"
+          @click="
+            emit(
+              'open-platform',
+              auth.user?.role === 'admin' ? 'admin' : 'interviewer',
+            )
+          "
         >
-          <span>角色后台</span>
+          <span>管理后台</span>
           <ArrowRight class="section-chevron" aria-hidden="true" />
         </button>
-        <div v-show="expandedSections.platform" class="sidebar-section-body">
-          <button
-            v-if="auth.user?.role === 'admin'"
-            class="mode-button platform-entry-button"
-            @click="emit('open-platform', 'admin')"
-          >
-            平台管理
-          </button>
-          <button
-            class="mode-button platform-entry-button"
-            @click="emit('open-platform', 'interviewer')"
-          >
-            {{ auth.user?.role === "admin" ? "面试业务" : "企业面试官后台" }}
-          </button>
-        </div>
       </section>
 
       <!-- 知识库导入：文件选择交给 input，真正上传和解析由父组件调用后端接口完成。 -->
@@ -229,7 +217,7 @@ import {
   Microphone,
   SwitchButton,
 } from "@element-plus/icons-vue";
-import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "../constants.js";
+import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "../constants/app.js";
 
 const props = defineProps({
   collapsed: { type: Boolean, default: false },

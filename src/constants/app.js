@@ -18,6 +18,10 @@ export const MODES = {
   HISTORY: "history",
 };
 
+export const QA_MODE = MODES.QA;
+export const INTERVIEW_MODE = MODES.INTERVIEW;
+export const HISTORY_MODE = MODES.HISTORY;
+
 // 当前正在执行的加载动作。
 // 页面会根据它控制按钮禁用、loading 文案和错误提示。
 export const LOADING_ACTIONS = {
@@ -81,7 +85,7 @@ export const UI_TEXT = {
 
 export const ERROR_MESSAGES = {
   BOOTSTRAP: "初始化失败，请检查后端服务是否已启动。",
-  LOGIN: "登录失败，请检查邮箱和密码。",
+  LOGIN: "登录失败，请检查账号和密码。",
   REGISTER: "注册失败，请检查输入信息。",
   LOGOUT: "退出登录失败。",
   LANGSMITH_SAVE: "LangSmith 设置保存失败。",

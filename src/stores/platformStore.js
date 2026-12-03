@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { apiGet, apiPut, apiPost } from "../api/client.js";
+import * as api from "../apis/index.js";
 
 // 模块级请求序号：连续刷新时只允许最后一次请求写入 Store，
 // 避免较早发出的响应返回后覆盖较新的数据。
@@ -41,15 +41,15 @@ export const usePlatformStore = defineStore("platform", {
       // 使用 allSettled 并行请求：某个接口失败时，其余接口的数据仍然更新，
       // 避免单个 500 让整个后台页面变成空白。
       const results = await Promise.allSettled([
-        apiGet("/api/platform/dashboard"),
-        apiGet("/api/platform/charts"),
-        apiGet("/api/platform/users"),
-        apiGet("/api/platform/organizations"),
-        apiGet("/api/platform/agent-runs"),
-        apiGet("/api/platform/evaluations"),
-        apiGet("/api/platform/configuration"),
-        apiGet("/api/platform/interview-tasks"),
-        apiGet("/api/platform/reports"),
+        api.fetchPlatformDashboard(),
+        api.fetchPlatformCharts(),
+        api.fetchPlatformUsers(),
+        api.fetchPlatformOrganizations(),
+        api.fetchPlatformAgentRuns(),
+        api.fetchPlatformEvaluations(),
+        api.fetchPlatformConfiguration(),
+        api.fetchPlatformInterviewTasks(),
+        api.fetchPlatformReports(),
       ]);
       if (requestSeq !== dashboardRequestSeq) {
         // 期间又发起了更新的一次刷新，本次旧结果直接丢弃。
@@ -113,30 +113,27 @@ export const usePlatformStore = defineStore("platform", {
     },
     async createOrganization(name) {
       // 创建/修改类操作完成后重新 loadDashboard，保证页面显示的是后端最新数据。
-      await apiPost("/api/platform/organizations", { name });
+      await api.createPlatformOrganization(name);
       await this.loadDashboard();
     },
     async updateRole(userId, role, organizationId) {
       // 角色更新属于管理员操作，后端会再次校验当前用户是否有 admin 权限。
-      await apiPut(`/api/platform/users/${userId}/role`, {
-        role,
-        organization_id: organizationId || null,
-      });
+      await api.updatePlatformUserRole(userId, role, organizationId);
       await this.loadDashboard();
     },
     async createTemplate(payload) {
       // 新增岗位模板后，前台模拟面试的岗位列表也可以从后端刷新到最新配置。
-      await apiPost("/api/platform/templates", payload);
+      await api.createPlatformTemplate(payload);
       await this.loadDashboard();
     },
     async createQuestion(payload) {
       // 题库问题用于后续面试 Planner 和知识点覆盖追踪。
-      await apiPost("/api/platform/questions", payload);
+      await api.createPlatformQuestion(payload);
       await this.loadDashboard();
     },
     async createPrompt(payload) {
       // Prompt 版本用于管理不同业务链路的提示词，例如问答、追问、评分、报告。
-      await apiPost("/api/platform/prompts", payload);
+      await api.createPlatformPrompt(payload);
       await this.loadDashboard();
     },
   },

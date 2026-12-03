@@ -20,8 +20,8 @@
       @update:authMode="setAuthMode"
       @update:loginForm="setLoginForm"
       @update:registerForm="setRegisterForm"
-      @login="login"
-      @register="register"
+      @login="handleLogin"
+      @register="handleRegister"
     />
 
     <div v-else :class="['app-theme-shell', `theme-${themeMode}`]">
@@ -139,16 +139,12 @@
             v-if="mode === QA_MODE"
             :key="workspace.active_conversation_id"
             :candidate="candidate"
-            :history="candidate?.qa_history || []"
             :meta="meta.qa"
-            :show-welcome="(candidate?.qa_history || []).length === 0"
             :input-value="qaInput"
             :is-typing="isTyping"
             :loading-action="loadingAction"
             :can-resume="canResumeCurrentReply"
             :can-retry="canRetryCurrentReply"
-            :agent-events="agentEvents"
-            :current-citations="currentCitations"
             :has-project="hasProjects"
             @clear-history="clearQaHistory"
             @send="sendQaMessage"
@@ -168,12 +164,7 @@
             :selected-role="selectedRole"
             :theme-mode="themeMode"
             :resume-file="resumeFile"
-            :history="candidate?.interview_history || []"
             :meta="meta.interview"
-            :show-welcome="
-              (candidate?.interview_history || []).length === 0 &&
-              !candidate?.interview_started
-            "
             :input-value="interviewInput"
             :is-typing="isTyping"
             :loading-action="loadingAction"
@@ -210,9 +201,11 @@
             :total="historyTotal"
             :page="historyPage"
             :page-size="historyPageSize"
+            :keyword="historyKeyword"
             @refresh-history="loadHistoryRecords"
             @open-record="handleOpenHistoryRecord"
             @change-page="selectHistoryPage"
+            @search="searchHistoryRecords"
           />
         </main>
       </div>
@@ -225,7 +218,7 @@ const isDemo = import.meta.env.VITE_INTERVIEW_DEMO;
 import { ElMessage, ElMessageBox } from "element-plus";
 import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "./constants.js";
+import { HISTORY_MODE, INTERVIEW_MODE, QA_MODE } from "./constants/app.js";
 import AppSidebar from "./components/AppSidebar.vue";
 import ModeHeader from "./components/ModeHeader.vue";
 import ModeSpaceManager from "./components/ModeSpaceManager.vue";
@@ -263,6 +256,8 @@ const {
   historyTotal,
   historyPage,
   historyPageSize,
+  historyKeyword,
+  searchHistoryRecords,
   workspace,
   meta,
   authMode,
@@ -456,12 +451,11 @@ async function openMode(targetMode, options = {}) {
   }
 
   // 问答/面试的项目与会话相互独立，跨模式进入时先恢复该模式自己的现场。
-  // 旧版后端不返回 project_mode，此时保持原有的本地模式切换行为。
   const activeProjectMode = candidate.value?.project_mode;
   if (
     targetMode !== HISTORY_MODE &&
     app.auth.value?.authenticated &&
-    typeof activeProjectMode === "string" &&
+    activeProjectMode &&
     activeProjectMode !== targetMode
   ) {
     const switched = await app.switchWorkspaceMode(targetMode);
@@ -486,6 +480,24 @@ async function openMode(targetMode, options = {}) {
 async function goLanding() {
   await router.push("/");
 }
+
+// 没有任何项目的账号（含新注册）进入问答模式，避免停留在登录前的面试深链。
+const enterDefaultWorkspace = async () => {
+  if (!auth.value?.authenticated || workspace.value.projects.length) {
+    return;
+  }
+  await router.replace(`/workspace/${QA_MODE}`);
+};
+
+const handleLogin = async () => {
+  await login();
+  await enterDefaultWorkspace();
+};
+
+const handleRegister = async () => {
+  await register();
+  await enterDefaultWorkspace();
+};
 
 // 后台分两种入口：admin 看平台治理，interviewer 看企业面试业务。
 async function openPlatform(
@@ -568,40 +580,16 @@ async function handleTogglePinProject(projectId) {
   await app.togglePinProject(projectId);
 }
 
+/**
+ * 删除项目：确认框已在空间管理组件内完成，这里只执行删除并回到工作台。
+ * @param {string} projectId 项目 ID
+ * @returns {Promise<void>}
+ */
 async function handleDeleteProject(projectId) {
-  const scopeText =
-    app.mode.value === INTERVIEW_MODE
-      ? "项目下的面试场次会一起移除"
-      : "项目下的会话状态会一起移除";
   try {
-    await ElMessageBox.confirm(
-      `确认删除这个项目吗？${scopeText}。`,
-      "删除项目",
-      {
-        confirmButtonText: "确认删除",
-        cancelButtonText: "取消",
-        type: "warning",
-        beforeClose: async (action, instance, done) => {
-          if (instance.confirmButtonLoading) return;
-          if (action !== "confirm") {
-            done();
-            return;
-          }
-          instance.confirmButtonLoading = true;
-          instance.confirmButtonText = "删除中…";
-          try {
-            await app.deleteProject(projectId);
-            done();
-          } catch (error) {
-            instance.message = error.message || "删除失败，请重试。";
-          } finally {
-            instance.confirmButtonLoading = false;
-            instance.confirmButtonText = "确认删除";
-          }
-        },
-      },
-    );
-  } catch {
+    await app.deleteProject(projectId);
+  } catch (error) {
+    ElMessage.error(error.message || "删除项目失败，请重试。");
     return;
   }
   if (route.name !== "landing") {
@@ -653,38 +641,16 @@ async function handleTogglePinConversation(conversationId) {
   await app.togglePinConversation(conversationId);
 }
 
+/**
+ * 删除会话/面试场次：确认框已在空间管理组件内完成，这里只执行删除并回到工作台。
+ * @param {string} conversationId 会话 ID
+ * @returns {Promise<void>}
+ */
 async function handleDeleteConversation(conversationId) {
-  const isInterviewMode = app.mode.value === INTERVIEW_MODE;
-  const entityLabel = isInterviewMode ? "面试场次" : "会话";
   try {
-    await ElMessageBox.confirm(
-      `确认删除这个${entityLabel}吗？该${entityLabel}下的问答和面试状态会一并移除。`,
-      `删除${entityLabel}`,
-      {
-        confirmButtonText: "确认删除",
-        cancelButtonText: "取消",
-        type: "warning",
-        beforeClose: async (action, instance, done) => {
-          if (instance.confirmButtonLoading) return;
-          if (action !== "confirm") {
-            done();
-            return;
-          }
-          instance.confirmButtonLoading = true;
-          instance.confirmButtonText = "删除中…";
-          try {
-            await app.deleteConversation(conversationId);
-            done();
-          } catch (error) {
-            instance.message = error.message || "删除失败，请重试。";
-          } finally {
-            instance.confirmButtonLoading = false;
-            instance.confirmButtonText = "确认删除";
-          }
-        },
-      },
-    );
-  } catch {
+    await app.deleteConversation(conversationId);
+  } catch (error) {
+    ElMessage.error(error.message || "删除会话失败，请重试。");
     return;
   }
   if (route.name !== "landing") {
@@ -775,12 +741,8 @@ watch(activeScopeSignature, async () => {
   ) {
     return;
   }
-  // 旧后端不返回 project_mode；该模式还没有可激活的会话时也无需切换。
-  if (
-    typeof projectMode !== "string" ||
-    !projectMode ||
-    projectMode === currentMode
-  ) {
+  // 该模式还没有可激活的会话时无需切换。
+  if (!projectMode || projectMode === currentMode) {
     return;
   }
   ensuringMode.value = true;

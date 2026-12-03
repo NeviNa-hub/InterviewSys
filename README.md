@@ -12,7 +12,7 @@ Vue 3、JavaScript、Vite、Vue Router、Pinia、Axios、ECharts。普通接口�
 |---|---|
 | `src/views/`、`src/components/` | 页面、聊天面板、工作区和图表组件 |
 | `src/composables/`、`src/stores/` | 面试交互、流式回复、会话与管理后台状态 |
-| `src/api/client.js`、`src/router/` | 请求封装、页面路由 |
+| `src/apis/`、`src/utils/request.js`、`src/router/` | 领域接口封装、统一请求实例、页面路由 |
 | `mock-server/`、`vite.config.js` | 本地模拟接口、开发代理 |
 | `Live2D-web/` | 可选的独立数字人前端，通过 `VITE_LIVE2D_URL` 接入 |
 

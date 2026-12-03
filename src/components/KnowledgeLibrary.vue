@@ -195,7 +195,7 @@
           <div class="library-preview-actions">
             <a
               class="library-link-button"
-              :href="apiUrl('/api/knowledge/files/' + preview.id + '/download')"
+              :href="knowledgeFileDownloadUrl(preview.id)"
               download
             >
               下载原文件
@@ -242,7 +242,15 @@
 import { Close, Document, Search } from "@element-plus/icons-vue";
 import { computed, ref } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { apiDelete, apiGet, apiPost, apiUrl } from "../api/client.js";
+import {
+  createKnowledgeFolder,
+  deleteKnowledgeFile,
+  deleteKnowledgeFolder,
+  fetchKnowledgeFile,
+  fetchKnowledgeLibrary,
+  importKnowledgeFiles,
+  knowledgeFileDownloadUrl,
+} from "../apis/index.js";
 
 const ALLOWED_SUFFIXES = [".pdf", ".docx", ".md", ".txt"];
 const UPLOAD_BUSY_TEXT = "正在上传并建立索引…";
@@ -275,7 +283,7 @@ const visible = computed(() =>
  * @returns {Promise<void>}
  */
 const reload = async () => {
-  const data = await apiGet("/api/knowledge/library");
+  const data = await fetchKnowledgeLibrary();
   folders.value = data.folders;
   files.value = data.files;
   if (!folders.value.some((item) => item.id === folder.value)) {
@@ -356,7 +364,7 @@ const createFolder = () => {
   const name = folderName.value;
   if (!name || busy.value) return;
   perform("正在创建…", async () => {
-    const created = await apiPost("/api/knowledge/folders", { name });
+    const created = await createKnowledgeFolder(name);
     folderName.value = "";
     search.value = "";
     preview.value = null;
@@ -382,7 +390,7 @@ const removeFolder = async () => {
     return;
   }
   perform("正在删除文件夹…", async () => {
-    await apiDelete("/api/knowledge/folders/" + folder.value);
+    await deleteKnowledgeFolder(folder.value);
     folder.value = 0;
     preview.value = null;
     await reload();
@@ -472,12 +480,9 @@ const finish = () => {
   }
   const targetFolder = folder.value;
   perform(UPLOAD_BUSY_TEXT, async () => {
-    const form = new FormData();
-    pendingFiles.value.forEach((item) => form.append("files", item.file));
-    const data = await apiPost(
-      "/api/knowledge/import?folder=" + targetFolder,
-      form,
-      { timeout: 0 },
+    const data = await importKnowledgeFiles(
+      targetFolder,
+      pendingFiles.value.map((item) => item.file),
     );
     pendingFiles.value = [];
     search.value = "";
@@ -496,7 +501,7 @@ const view = (item) => {
   perform("正在读取文件…", async () => {
     preview.value = null;
     preview.value = {
-      ...(await apiGet("/api/knowledge/files/" + item.id)),
+      ...(await fetchKnowledgeFile(item.id)),
       id: item.id,
     };
   });
@@ -522,7 +527,7 @@ const remove = async (item) => {
     return;
   }
   perform("正在删除…", async () => {
-    await apiDelete("/api/knowledge/files/" + item.id);
+    await deleteKnowledgeFile(item.id);
     if (preview.value?.id === item.id) preview.value = null;
     await reload();
     notice.value = "文件已删除。";

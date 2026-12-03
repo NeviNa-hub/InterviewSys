@@ -59,112 +59,24 @@
     </div>
 
     <!-- 新建/编辑项目：问答项目只有名称，面试项目额外包含岗位、公司、城市和 JD。 -->
-    <el-dialog
+    <SpaceProjectDialog
       v-model="projectDialogVisible"
-      :title="projectDialogTitle"
-      width="min(560px, 94vw)"
-      append-to-body
-      destroy-on-close
-    >
-      <el-form label-position="top" @submit.prevent>
-        <el-form-item label="项目名称" required>
-          <el-input
-            v-model="projectForm.name"
-            maxlength="40"
-            placeholder="例如：后端八股练习 / 阿里前端面试"
-            @keyup.enter="submitProject"
-          />
-        </el-form-item>
-        <template v-if="isInterviewMode">
-          <el-form-item label="目标岗位">
-            <el-select
-              v-model="projectForm.role_name"
-              class="space-form-select"
-              placeholder="暂不设置岗位"
-              clearable
-            >
-              <el-option
-                v-for="role in roleChoices"
-                :key="role"
-                :label="role"
-                :value="role"
-              />
-            </el-select>
-          </el-form-item>
-          <div class="space-form-grid">
-            <el-form-item label="目标公司">
-              <el-input
-                v-model="projectForm.company"
-                maxlength="40"
-                placeholder="可选"
-              />
-            </el-form-item>
-            <el-form-item label="工作城市">
-              <el-input
-                v-model="projectForm.city"
-                maxlength="40"
-                placeholder="可选"
-              />
-            </el-form-item>
-          </div>
-          <el-form-item label="岗位 JD">
-            <el-input
-              v-model="projectForm.jd_text"
-              type="textarea"
-              :rows="3"
-              maxlength="4000"
-              placeholder="可选，粘贴岗位职责与要求"
-            />
-          </el-form-item>
-        </template>
-      </el-form>
-      <template #footer>
-        <el-button @click="projectDialogVisible = false">取消</el-button>
-        <el-button
-          type="primary"
-          :loading="submittingProject"
-          :disabled="!projectForm.name.trim()"
-          @click="submitProject"
-        >
-          {{ editingProjectId ? "保存" : "创建" }}
-        </el-button>
-      </template>
-    </el-dialog>
+      :mode="mode"
+      :role-options="roleOptions"
+      :project="editingProject"
+      :submitting="submittingProject"
+      @submit="handleSubmitProject"
+    />
 
     <!-- 新建/重命名会话：与新建项目保持同一套弹窗表单交互。 -->
-    <el-dialog
+    <SpaceConversationDialog
       v-model="conversationDialogVisible"
-      :title="conversationDialogTitle"
-      width="min(440px, 94vw)"
-      append-to-body
-      destroy-on-close
-    >
-      <el-form label-position="top" @submit.prevent>
-        <el-form-item :label="`${conversationEntityLabel}名称`" required>
-          <el-input
-            v-model="conversationForm.name"
-            maxlength="30"
-            :placeholder="
-              isInterviewMode
-                ? '例如：一面复盘 / 模拟终面'
-                : '例如：一面复盘 / Redis 专题'
-            "
-            @keyup.enter="submitConversation"
-          />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="conversationDialogVisible = false">取消</el-button>
-        <el-button
-          type="primary"
-          :loading="submittingConversation"
-          :disabled="!conversationForm.name.trim()"
-          @click="submitConversation"
-        >
-          {{ editingConversationId ? "保存" : "创建" }}
-        </el-button>
-      </template>
-    </el-dialog>
+      :mode="mode"
+      :conversation="editingConversation"
+      :default-name="conversationDefaultName"
+      :submitting="submittingConversation"
+      @submit="handleSubmitConversation"
+    />
 
     <!-- 空间管理：只负责浏览和整理，新建统一走上面的弹窗。 -->
     <el-dialog
@@ -182,12 +94,12 @@
           @activate-project="emit('activate-project', $event)"
           @edit-project="openEditProject"
           @toggle-pin-project="emit('toggle-pin-project', $event)"
-          @delete-project="emit('delete-project', $event)"
+          @delete-project="handleDeleteProject"
           @create-conversation="openConversationForProject"
           @activate-conversation="emit('activate-conversation', $event)"
           @rename-conversation="openRenameConversation"
           @toggle-pin-conversation="emit('toggle-pin-conversation', $event)"
-          @delete-conversation="emit('delete-conversation', $event)"
+          @delete-conversation="handleDeleteConversation"
         />
       </div>
       <div v-else class="space-manager-empty">
@@ -201,14 +113,24 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from "vue";
-import { ElMessage } from "element-plus";
+import { computed, ref } from "vue";
+import { ElMessage, ElMessageBox } from "element-plus";
+import SpaceConversationDialog from "./SpaceConversationDialog.vue";
+import SpaceProjectDialog from "./SpaceProjectDialog.vue";
 import WorkspaceExplorer from "./WorkspaceExplorer.vue";
 
+/**
+ * 模式空间栏入参。
+ * @property {string} mode 当前工作台模式：qa 或 interview，决定空间文案和表单字段
+ * @property {Array} projects 只包含当前模式下的项目，项目归属在创建时固定
+ * @property {Array} roleOptions 可选目标岗位（面试项目表单使用）
+ * @property {string} activeProjectId 当前激活的项目 ID
+ * @property {string} activeConversationId 当前激活的会话 ID
+ * @property {string} loadingAction 当前加载动作
+ * @property {boolean} isTyping 是否正在生成回复
+ */
 const props = defineProps({
-  // 当前工作台模式：qa 或 interview，决定空间文案和表单字段。
   mode: { type: String, default: "qa" },
-  // 只包含当前模式下的项目，项目归属在创建时固定。
   projects: { type: Array, default: () => [] },
   roleOptions: { type: Array, default: () => [] },
   activeProjectId: { type: String, default: "" },
@@ -233,19 +155,12 @@ const emit = defineEmits([
 const managerVisible = ref(false);
 const projectDialogVisible = ref(false);
 const conversationDialogVisible = ref(false);
-const editingProjectId = ref("");
-const editingConversationId = ref("");
+const editingProject = ref(null);
+const editingConversation = ref(null);
 const conversationTargetProjectId = ref("");
+const conversationDefaultName = ref("");
 const submittingProject = ref(false);
 const submittingConversation = ref(false);
-const projectForm = reactive({
-  name: "",
-  role_name: "",
-  company: "",
-  city: "",
-  jd_text: "",
-});
-const conversationForm = reactive({ name: "" });
 
 const isInterviewMode = computed(() => props.mode !== "qa");
 const disabled = computed(() => props.isTyping || Boolean(props.loadingAction));
@@ -287,33 +202,15 @@ const resolvedConversationId = computed(() =>
 // 选项异步更新时强制重建下拉，避免 Element Plus 把未匹配的 ID 当作显示文本。
 const projectSelectKey = computed(
   () =>
-    `project-${props.mode}-${props.activeProjectId}-${props.projects.map((item) => item.id).join(",")}`,
+    `project-${props.mode}-${props.activeProjectId}-${props.projects
+      .map((item) => item.id)
+      .join(",")}`,
 );
 const conversationSelectKey = computed(
   () =>
     `conversation-${props.activeConversationId}-${activeConversations.value
       .map((item) => `${item.id}:${conversationOptionLabel(item)}`)
       .join(",")}`,
-);
-
-// 岗位候选包含已有项目里的自定义岗位，避免编辑时丢失历史值。
-const roleChoices = computed(() => [
-  ...new Set(
-    [
-      editingProjectId.value ? projectForm.role_name : "",
-      ...props.roleOptions,
-    ].filter((role) => role && role !== "未设置岗位"),
-  ),
-]);
-
-const projectDialogTitle = computed(() => {
-  const action = editingProjectId.value ? "编辑" : "新建";
-  return `${action}${isInterviewMode.value ? "面试" : "问答"}项目`;
-});
-const conversationDialogTitle = computed(() =>
-  editingConversationId.value
-    ? `重命名${conversationEntityLabel.value}`
-    : `新建${conversationEntityLabel.value}`,
 );
 
 /**
@@ -353,18 +250,11 @@ const buildConversationName = (projectId) => {
 };
 
 /**
- * 打开新建项目弹窗并重置表单。
+ * 打开新建项目弹窗。
  * @returns {void}
  */
 const openCreateProject = () => {
-  editingProjectId.value = "";
-  projectForm.name = "";
-  projectForm.role_name = isInterviewMode.value
-    ? props.roleOptions[0] || ""
-    : "";
-  projectForm.company = "";
-  projectForm.city = "";
-  projectForm.jd_text = "";
+  editingProject.value = null;
   projectDialogVisible.value = true;
 };
 
@@ -374,47 +264,27 @@ const openCreateProject = () => {
  * @returns {void}
  */
 const openEditProject = (project) => {
-  editingProjectId.value = project.id;
-  projectForm.name = project.name || "";
-  projectForm.role_name =
-    project.role_name && project.role_name !== "未设置岗位"
-      ? project.role_name
-      : "";
-  projectForm.company = project.company || "";
-  projectForm.city = project.city || "";
-  projectForm.jd_text = project.jd_text || "";
+  editingProject.value = project;
   projectDialogVisible.value = true;
 };
 
 /**
  * 提交项目创建或编辑，成功后关闭弹窗并提示。
- * @returns {Promise<void>}
+ * @param {Object} payload 项目名称、模式与岗位信息
+ * @returns {void}
  */
-const submitProject = async () => {
-  const name = projectForm.name.trim();
-  if (!name || submittingProject.value) {
-    return;
-  }
+const handleSubmitProject = (payload) => {
+  if (submittingProject.value) return;
   submittingProject.value = true;
-  const payload = {
-    name,
-    mode: props.mode,
-    role_name: isInterviewMode.value ? projectForm.role_name : "",
-    company: isInterviewMode.value ? projectForm.company.trim() : "",
-    city: isInterviewMode.value ? projectForm.city.trim() : "",
-    jd_text: isInterviewMode.value ? projectForm.jd_text.trim() : "",
-  };
+  const isEditing = Boolean(editingProject.value);
   const done = (success) => {
     submittingProject.value = false;
-    if (success) {
-      projectDialogVisible.value = false;
-      ElMessage.success(
-        editingProjectId.value ? "项目已更新。" : "项目已创建。",
-      );
-    }
+    if (!success) return;
+    projectDialogVisible.value = false;
+    ElMessage.success(isEditing ? "项目已更新。" : "项目已创建。");
   };
-  if (editingProjectId.value) {
-    emit("rename-project", editingProjectId.value, payload, done);
+  if (isEditing) {
+    emit("rename-project", editingProject.value.id, payload, done);
   } else {
     emit("create-project", payload, done);
   }
@@ -440,9 +310,9 @@ const openCreateConversation = () => {
  * @returns {void}
  */
 const openConversationForProject = (projectId) => {
-  editingConversationId.value = "";
+  editingConversation.value = null;
   conversationTargetProjectId.value = projectId;
-  conversationForm.name = buildConversationName(projectId);
+  conversationDefaultName.value = buildConversationName(projectId);
   conversationDialogVisible.value = true;
 };
 
@@ -452,35 +322,31 @@ const openConversationForProject = (projectId) => {
  * @returns {void}
  */
 const openRenameConversation = (conversation) => {
-  editingConversationId.value = conversation.id;
+  editingConversation.value = conversation;
   conversationTargetProjectId.value = "";
-  conversationForm.name = conversation.name || "";
+  conversationDefaultName.value = "";
   conversationDialogVisible.value = true;
 };
 
 /**
  * 提交会话创建或重命名，成功后关闭弹窗并提示。
- * @returns {Promise<void>}
+ * @param {string} name 会话名称
+ * @returns {void}
  */
-const submitConversation = async () => {
-  const name = conversationForm.name.trim();
-  if (!name || submittingConversation.value) {
-    return;
-  }
+const handleSubmitConversation = (name) => {
+  if (submittingConversation.value) return;
   submittingConversation.value = true;
+  const isEditing = Boolean(editingConversation.value);
   const done = (success) => {
     submittingConversation.value = false;
-    if (success) {
-      conversationDialogVisible.value = false;
-      ElMessage.success(
-        `${conversationEntityLabel.value}${
-          editingConversationId.value ? "已重命名。" : "已创建。"
-        }`,
-      );
-    }
+    if (!success) return;
+    conversationDialogVisible.value = false;
+    ElMessage.success(
+      `${conversationEntityLabel.value}${isEditing ? "已重命名。" : "已创建。"}`,
+    );
   };
-  if (editingConversationId.value) {
-    emit("rename-conversation", editingConversationId.value, name, done);
+  if (isEditing) {
+    emit("rename-conversation", editingConversation.value.id, name, done);
   } else {
     emit("create-conversation", conversationTargetProjectId.value, name, done);
   }
@@ -501,6 +367,53 @@ const openManager = () => {
 const openCreateProjectFromManager = () => {
   managerVisible.value = false;
   openCreateProject();
+};
+
+/**
+ * 删除项目前二次确认；确认框属于空间管理自身的交互，只把最终动作抛给上层。
+ * @param {string} projectId 待删除项目 ID
+ * @returns {Promise<void>}
+ */
+const handleDeleteProject = async (projectId) => {
+  const scopeText = isInterviewMode.value
+    ? "项目下的面试场次会一起移除"
+    : "项目下的会话状态会一起移除";
+  try {
+    await ElMessageBox.confirm(
+      `确认删除这个项目吗？${scopeText}。`,
+      "删除项目",
+      {
+        confirmButtonText: "确认删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+  } catch {
+    return;
+  }
+  emit("delete-project", projectId);
+};
+
+/**
+ * 删除会话/面试场次前二次确认，确认后把删除动作抛给上层执行。
+ * @param {string} conversationId 待删除会话 ID
+ * @returns {Promise<void>}
+ */
+const handleDeleteConversation = async (conversationId) => {
+  try {
+    await ElMessageBox.confirm(
+      `确认删除这个${conversationEntityLabel.value}吗？该${conversationEntityLabel.value}下的问答和面试状态会一并移除。`,
+      `删除${conversationEntityLabel.value}`,
+      {
+        confirmButtonText: "确认删除",
+        cancelButtonText: "取消",
+        type: "warning",
+      },
+    );
+  } catch {
+    return;
+  }
+  emit("delete-conversation", conversationId);
 };
 
 /**
