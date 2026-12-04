@@ -80,9 +80,10 @@
             class="platform-search"
             placeholder="搜索用户、岗位、Run ID 或报告"
           />
-          <select v-model="statusFilter" class="compact-select">
+          <select v-if="['overview', 'workspace', 'interviews'].includes(activeSection)" aria-label="筛选状态" v-model="statusFilter" class="compact-select">
             <option value="">全部状态</option>
             <option value="running">运行中</option>
+            <option v-if="activeSection !== 'overview'" value="awaiting_report">待生成报告</option>
             <option value="completed">已完成</option>
             <option value="failed">失败</option>
             <option value="cancelled">已取消</option>
@@ -113,6 +114,7 @@
           v-if="isAdminConsole && activeSection === 'overview'"
           class="platform-grid two-columns"
         >
+          <h2 class="platform-section-title">平台运行概况</h2>
           <article class="platform-card feature-card">
             <div class="platform-card-heading">
               <h3>平台治理</h3>
@@ -158,6 +160,7 @@
             </div>
           </article>
 
+          <h2 class="platform-section-title">Agent 运行分析</h2>
           <ChartCard
             title="Agent 运行状态"
             subtitle="按状态统计 Run 数量"
@@ -172,6 +175,7 @@
             :data="platform.charts.latency_trend"
           />
 
+          <h2 class="platform-section-title">质量与异常</h2>
           <article class="platform-card">
             <div class="platform-card-heading">
               <h3>自动评测</h3>
@@ -216,6 +220,7 @@
             </div>
           </article>
 
+          <h2 class="platform-section-title">面试业务趋势</h2>
           <ChartCard
             title="候选人得分趋势"
             subtitle="最近面试报告分数"
@@ -229,6 +234,10 @@
             type="bar"
             :data="platform.charts.role_distribution"
           />
+          <h2 class="platform-section-title">Agent 执行记录</h2>
+          <article class="platform-card platform-wide">
+            <PlatformRunTable :runs="filteredRuns" />
+          </article>
         </section>
 
         <section
@@ -323,13 +332,7 @@
           </article>
         </section>
 
-        <section v-else-if="activeSection === 'runs'" class="platform-card">
-          <div class="platform-card-heading">
-            <h3>Agent 执行记录</h3>
-            <span>观察 Router、RAG、评估与报告链路</span>
-          </div>
-          <PlatformRunTable :runs="filteredRuns" />
-        </section>
+
 
         <section
           v-else-if="
@@ -384,69 +387,6 @@
             <span>评分、引用来源与复盘材料</span>
           </div>
           <PlatformReportList :reports="filteredReports" />
-        </section>
-
-        <section
-          v-else-if="activeSection === 'prompts'"
-          class="platform-grid two-columns"
-        >
-          <article class="platform-card">
-            <div class="platform-card-heading">
-              <h3>Prompt 版本</h3>
-              <span>只有管理员可以调整系统 Prompt</span>
-            </div>
-            <form class="configuration-form" @submit.prevent="createPrompt">
-              <input
-                v-model.trim="promptForm.prompt_key"
-                class="text-input"
-                placeholder="Prompt 标识，例如 interview_question"
-                required
-              />
-              <input
-                v-model.trim="promptForm.version"
-                class="text-input"
-                placeholder="版本，例如 v2"
-                required
-              />
-              <textarea
-                v-model.trim="promptForm.content"
-                class="text-input"
-                rows="4"
-                placeholder="Prompt 内容"
-                required
-              ></textarea>
-              <label class="checkbox-row">
-                <input v-model="promptForm.is_active" type="checkbox" />
-                保存后设为启用版本
-              </label>
-              <button class="primary-button" type="submit">保存 Prompt</button>
-            </form>
-            <div class="configuration-list">
-              <div
-                v-for="item in platform.configuration.prompts"
-                :key="item.id"
-              >
-                <strong>{{ item.prompt_key }} · {{ item.version }}</strong>
-                <span>{{ item.is_active ? "当前启用" : "历史版本" }}</span>
-              </div>
-            </div>
-          </article>
-
-          <article class="platform-card">
-            <div class="platform-card-heading">
-              <h3>模型配置</h3>
-              <span>密钥仅保存在服务端环境变量</span>
-            </div>
-            <div class="configuration-list">
-              <div
-                v-for="item in platform.configuration.models || []"
-                :key="item.purpose"
-              >
-                <strong>{{ item.purpose }} · {{ item.model }}</strong>
-                <span>{{ item.base_url }}</span>
-              </div>
-            </div>
-          </article>
         </section>
 
         <section v-else class="platform-grid two-columns">
@@ -653,12 +593,6 @@ const questionForm = reactive({
   question_text: "",
   reference_answer: "",
 });
-const promptForm = reactive({
-  prompt_key: "",
-  version: "v1",
-  content: "",
-  is_active: false,
-});
 const roleConfigForm = reactive({
   role_name: "",
   dimension_text: "",
@@ -684,15 +618,13 @@ const consoleHeadline = computed(() =>
 );
 const consoleDescription = computed(() =>
   isAdminConsole.value
-    ? "关注权限、组织、Prompt、模型与 Agent 运行质量。"
+    ? "管理用户与组织，查看面试业务和 Agent 运行质量。"
     : "关注岗位、候选人、面试任务、题库和报告复盘。",
 );
 
 const adminTabs = [
   { value: "overview", label: "平台概览", icon: "01" },
-  { value: "runs", label: "Agent 观测", icon: "02" },
   { value: "users", label: "用户权限", icon: "03" },
-  { value: "prompts", label: "Prompt 配置", icon: "05" },
 ];
 
 const interviewerTabs = [
@@ -796,8 +728,9 @@ const filteredQuestions = computed(() =>
 
 const averageInterviewScore = computed(() => {
   const scores = (platform.reports || [])
-    .map((item) => Number(item.score || 0))
-    .filter((score) => score > 0);
+    .filter((item) => item.score != null && item.score !== "")
+    .map((item) => Number(item.score))
+    .filter(Number.isFinite);
   if (!scores.length) return 0;
   return Math.round(
     scores.reduce((total, score) => total + score, 0) / scores.length,
@@ -864,6 +797,8 @@ const statCards = computed(() => {
 watch(
   () => [route.params.console, route.params.section],
   () => {
+    keyword.value = "";
+    statusFilter.value = "";
     if (!tabs.value.some((item) => item.value === activeSection.value)) {
       router.replace(
         `/platform/${route.params.console}/${tabs.value[0].value}`,
@@ -875,14 +810,7 @@ watch(
 
 onMounted(() => platform.loadDashboard());
 
-/**
- * 切换后台模块。
- * @param {string} section 目标模块标识
- * @returns {void}
- */
-const openSection = (section) => {
-  router.push(`/platform/${route.params.console}/${section}`);
-};
+
 
 /**
  * 执行后台写操作，失败时写入统一错误横幅而不是抛出未处理异常。
@@ -1000,22 +928,33 @@ const createQuestion = async () => {
   emit("roles-updated");
 };
 
-/**
- * 保存 Prompt 版本，成功后清空内容输入框。
- * @returns {Promise<void>}
- */
-const createPrompt = async () => {
-  const created = await runPlatformAction(
-    () => platform.createPrompt({ ...promptForm }),
-    "保存 Prompt 失败。",
-  );
-  if (created) {
-    promptForm.content = "";
-  }
-};
 </script>
 
 <style scoped>
+.platform-main {
+  --module-gap: 16px;
+  min-width: 0;
+}
+.platform-main .platform-grid, .platform-main .platform-stat-grid, .platform-main > .platform-card {
+  width: 100%;
+  box-sizing: border-box;
+  gap: var(--module-gap);
+}
+.platform-grid > :deep(*) {
+  min-width: 0;
+  margin-inline: 0;
+}
+.platform-section-title, .platform-wide {
+  grid-column: 1 / -1;
+}
+.platform-section-title {
+  margin: 8px 0 0;
+  font-size: 1.08rem;
+}
+.platform-wide {
+  overflow-x: auto;
+}
+
 .console-groups {
   display: flex;
   flex-direction: column;
@@ -1116,13 +1055,21 @@ const createPrompt = async () => {
   flex: none;
   margin-top: auto;
 }
-@media (max-width: 920px) {
+@media (max-width: 1100px) {
   .platform-rail {
     height: auto;
     max-height: 48dvh;
   }
   .platform-rail .console-groups {
     flex-basis: auto;
+  }
+}
+.platform-topbar {
+  margin-inline: 0;
+}
+@media (max-width: 720px) {
+  .platform-rail-footer {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

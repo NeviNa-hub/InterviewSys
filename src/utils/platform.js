@@ -29,7 +29,7 @@ export const formatScore = (value) =>
  * @returns {string} 中文状态
  */
 export const statusLabel = (status) =>
-  ({ completed: "已完成", failed: "失败", running: "运行中", cancelled: "已取消" })[
+  ({ completed: "已完成", failed: "失败", running: "运行中", awaiting_report: "待生成报告", cancelled: "已取消" })[
     status
   ] ||
   status ||

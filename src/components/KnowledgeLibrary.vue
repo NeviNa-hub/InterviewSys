@@ -162,13 +162,14 @@
             v-for="item in visible"
             :key="item.id"
             class="library-file-card is-clickable"
-            @click="view(item)"
           >
-            <span class="library-file-icon"><Document /></span>
-            <div class="library-file-info">
-              <strong>{{ item.name }}</strong>
-              <span>{{ formatFileSize(item.size) || "已索引" }}</span>
-            </div>
+            <button type="button" class="library-preview-button" :disabled="!!busy" @click="view(item)">
+              <span class="library-file-icon"><Document /></span>
+              <span class="library-file-info">
+                <strong>{{ item.name }}</strong>
+                <span>{{ formatFileSize(item.size) || "已索引" }}</span>
+              </span>
+            </button>
             <button
               type="button"
               class="library-link-button is-danger"
@@ -328,6 +329,7 @@ const formatFileSize = (bytes) => {
  */
 const openLibrary = () => {
   libraryVisible.value = true;
+  folderName.value = "";
   pendingFiles.value = [];
   preview.value = null;
   notice.value = "";
@@ -683,8 +685,20 @@ const remove = async (item) => {
   background: #fff;
 }
 
-.library-file-card.is-clickable {
+.library-preview-button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
   cursor: pointer;
+}
+
+.library-file-card.is-clickable {
   transition:
     border-color 0.14s ease,
     background 0.14s ease;

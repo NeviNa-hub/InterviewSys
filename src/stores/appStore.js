@@ -1,4 +1,4 @@
-﻿import { defineStore } from "pinia";
+import { defineStore } from "pinia";
 import {
   DEFAULT_AUTH,
   DEFAULT_HISTORY_DETAIL,
@@ -178,10 +178,10 @@ export const useAppStore = defineStore("app", {
       this.authMode = mode;
     },
     setLoginForm(payload) {
-      this.loginForm = payload;
+      Object.assign(this.loginForm, payload);
     },
     setRegisterForm(payload) {
-      this.registerForm = payload;
+      Object.assign(this.registerForm, payload);
     },
     setSelectedRole(role) {
       this.selectedRole = role;
